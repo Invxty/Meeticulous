@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-ta/values-ta.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-ta/values-ta.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\64c12e0567122a3941e4cb720b2bc671\\transformed\\biometric-1.1.0\\res\\values-ta\\values-ta.xml",

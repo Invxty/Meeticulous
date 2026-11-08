@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-zh-rTW/values-zh-rTW.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-zh-rTW/values-zh-rTW.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\20f5b05acbb7e5baf9095135484daa47\\transformed\\core-1.18.0\\res\\values-zh-rTW\\values-zh-rTW.xml",

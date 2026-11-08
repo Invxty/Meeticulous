@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-pt-rPT/values-pt-rPT.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-pt-rPT/values-pt-rPT.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\4de9b51bcee11e58d244c65fa9719de6\\transformed\\play-services-basement-18.9.0\\res\\values-pt-rPT\\values.xml",

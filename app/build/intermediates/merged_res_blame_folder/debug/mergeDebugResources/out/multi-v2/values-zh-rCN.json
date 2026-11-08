@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-zh-rCN/values-zh-rCN.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-zh-rCN/values-zh-rCN.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\158796051789ca22cb0fcf305d763aed\\transformed\\foundation\\res\\values-zh-rCN\\values-zh-rCN.xml",

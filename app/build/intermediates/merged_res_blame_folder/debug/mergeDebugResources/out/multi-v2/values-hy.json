@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-hy/values-hy.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-hy/values-hy.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\3306a94340c270b134b8174ff793aba1\\transformed\\material3\\res\\values-hy\\values-hy.xml",

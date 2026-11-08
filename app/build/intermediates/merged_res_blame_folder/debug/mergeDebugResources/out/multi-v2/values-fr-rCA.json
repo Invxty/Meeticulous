@@ -1,7 +1,7 @@
 {
     "logs": [
         {
-            "outputFile": "com.example.meeticulous.app-mergeDebugResources-54:/values-fr-rCA/values-fr-rCA.xml",
+            "outputFile": "com.example.meeticulous.app-mergeDebugResources-60:/values-fr-rCA/values-fr-rCA.xml",
             "map": [
                 {
                     "source": "C:\\Users\\laptop\\.gradle\\caches\\9.6.0\\transforms\\c0e4d1b9f5813afd50c24ff20b3be725\\transformed\\ui\\res\\values-fr-rCA\\values-fr-rCA.xml",
