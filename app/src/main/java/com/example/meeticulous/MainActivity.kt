@@ -11,8 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.meeticulous.ui.MeeticulousApp
 import com.example.meeticulous.ui.theme.MeeticulousTheme
+import com.example.meeticulous.ui.MeeticulousRoot
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MeeticulousTheme {
-                    MeeticulousApp()
+                    MeeticulousRoot()
                 }
             }
         }
