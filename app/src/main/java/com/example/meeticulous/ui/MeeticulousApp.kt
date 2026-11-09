@@ -41,18 +41,19 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
         NavHost(navController, startDestination = "Home", modifier = Modifier.padding(padding)) {
             tabs.forEach { tab ->
                 composable(tab) {
-                    if (tab == "Profile") {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when (tab) {
+                        "Profile" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Button(onClick = onSignOut) { Text("Sign out") }
                         }
-                    } else {
-                        Placeholder(tab)
+                        "Program" -> ProgramScreen()
+                        else -> Placeholder(tab)
                     }
                 }
             }
         }
     }
 }
+
 
 @Composable
 fun Placeholder(name: String) {
@@ -70,3 +71,5 @@ fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
         MeeticulousApp(onSignOut = { vm.signOut() })
     }
 }
+
+

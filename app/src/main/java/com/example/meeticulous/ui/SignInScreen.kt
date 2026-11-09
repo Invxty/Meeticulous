@@ -88,7 +88,10 @@ fun SignInScreen(vm: AuthViewModel) {
             }
         }
 
-        TextButton(onClick = { isSignUp = !isSignUp }) {
+        TextButton(onClick = {
+            isSignUp = !isSignUp
+            vm.clearError()
+        }) {
             Text(if (isSignUp) "Already have an account? Sign in" else "No account? Sign up")
         }
     }
