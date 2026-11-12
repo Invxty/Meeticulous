@@ -26,12 +26,16 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.ui.theme.JournalPalette
+import com.example.meeticulous.ui.user.AlertsScreen
 import com.example.meeticulous.ui.user.DashboardScreen
+import com.example.meeticulous.ui.user.ProfileScreen
 import com.example.meeticulous.ui.user.ProgramScreen
+import com.example.meeticulous.ui.user.QRScreen
+import com.example.meeticulous.viewmodel.AlertsViewModel
 import com.example.meeticulous.viewmodel.AuthViewModel
 
 // Alerts is no longer a bottom tab: it opens from the bell in the top bar.
-private val tabs = listOf("Home", "Program", "QR", "Profile")
+private val tabs = listOf("Home", "Program", "Connect", "Profile")
 private const val ALERTS = "Alerts"
 
 @Composable
@@ -39,10 +43,13 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    val alertsVm: AlertsViewModel = viewModel()
+    val unreadAlerts by alertsVm.unreadCount.collectAsState()
 
     Scaffold(
         topBar = {
             AppTopBar(
+                unread = unreadAlerts,
                 onAlerts = {
                     navController.navigate(ALERTS) { launchSingleTop = true }
                 },
@@ -76,9 +83,7 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
             tabs.forEach { tab ->
                 composable(tab) {
                     when (tab) {
-                        "Profile" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Button(onClick = onSignOut) { Text("Sign out") }
-                        }
+                        "Profile" -> ProfileScreen(onSignOut = onSignOut)
                         "Home" -> DashboardScreen(
                             onOpenProgram = {
                                 navController.navigate("Program") {
@@ -88,18 +93,19 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
                             }
                         )
                         "Program" -> ProgramScreen()
+                        "Connect" -> QRScreen()
                         else -> Placeholder(tab)
                     }
                 }
             }
-            composable(ALERTS) { Placeholder(ALERTS) }
+            composable(ALERTS) { AlertsScreen(alertsVm) }
         }
     }
 }
 
 /** Slim themed top bar: brand on the left, alerts bell on the right (back arrow on the Alerts screen). */
 @Composable
-private fun AppTopBar(onAlerts: () -> Unit, onBack: (() -> Unit)?) {
+private fun AppTopBar(unread: Int, onAlerts: () -> Unit, onBack: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -121,7 +127,27 @@ private fun AppTopBar(onAlerts: () -> Unit, onBack: (() -> Unit)?) {
                 color = JournalPalette.Ink,
                 modifier = Modifier.padding(start = 8.dp)
             )
-            BarButton(Icons.Default.Notifications, "Open alerts", onAlerts)
+            Box {
+                BarButton(
+                    Icons.Default.Notifications,
+                    if (unread > 0) "Open alerts, $unread unread" else "Open alerts",
+                    onAlerts
+                )
+                if (unread > 0) {
+                    Text(
+                        if (unread > 9) "9+" else "$unread",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 2.dp)
+                            .clip(CircleShape)
+                            .background(JournalPalette.Accent)
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+            }
         }
     }
 }

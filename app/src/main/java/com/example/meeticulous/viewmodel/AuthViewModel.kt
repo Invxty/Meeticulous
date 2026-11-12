@@ -1,6 +1,7 @@
 package com.example.meeticulous.viewmodel
 
 import android.util.Log
+import android.util.Patterns
 import androidx.lifecycle.ViewModel
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
@@ -8,7 +9,9 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +29,21 @@ class AuthViewModel : ViewModel() {
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+
+    private val _isEmailVerified = MutableStateFlow(auth.currentUser?.isEmailVerified == true)
+    val isEmailVerified: StateFlow<Boolean> = _isEmailVerified
+
+    @Volatile
+    private var signingUp = false
+
     private val authListener = FirebaseAuth.AuthStateListener { fb ->
-        _user.value = fb.currentUser
+        if (!signingUp) {
+            _user.value = fb.currentUser
+            _isEmailVerified.value = fb.currentUser?.isEmailVerified == true
+        }
     }
 
     init {
@@ -36,10 +52,15 @@ class AuthViewModel : ViewModel() {
 
     override fun onCleared() {
         auth.removeAuthStateListener(authListener)
+        super.onCleared()
     }
 
     fun clearError() {
         _error.value = null
+    }
+
+    fun clearMessage() {
+        _message.value = null
     }
 
     private fun friendlyMessage(e: Exception): String = when (e) {
@@ -49,6 +70,8 @@ class AuthViewModel : ViewModel() {
             "Incorrect email or password."
         is FirebaseAuthUserCollisionException ->
             "An account with this email already exists."
+        is FirebaseAuthWeakPasswordException ->
+            "That password is too weak. Use at least 6 characters with a mix of letters and numbers."
         is FirebaseTooManyRequestsException ->
             "Too many attempts. Wait a few minutes and try again."
         is FirebaseNetworkException ->
@@ -56,13 +79,22 @@ class AuthViewModel : ViewModel() {
         else -> e.localizedMessage ?: "Something went wrong. Please try again."
     }
 
+    private fun isValidEmail(email: String): Boolean =
+        Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+
     fun signIn(email: String, password: String) {
+        if (_loading.value) return
         if (email.isBlank() || password.isBlank()) {
             _error.value = "Enter your email and password."
             return
         }
+        if (!isValidEmail(email)) {
+            _error.value = "Enter a valid email address."
+            return
+        }
         _loading.value = true
         _error.value = null
+        _message.value = null
         auth.signInWithEmailAndPassword(email.trim(), password)
             .addOnSuccessListener {
                 _loading.value = false
@@ -75,32 +107,112 @@ class AuthViewModel : ViewModel() {
     }
 
     fun signUp(name: String, email: String, password: String) {
+        if (_loading.value) return
         if (name.isBlank() || email.isBlank() || password.length < 6) {
             _error.value = "Enter your name, email, and a password of at least 6 characters."
             return
         }
+        if (!isValidEmail(email)) {
+            _error.value = "Enter a valid email address."
+            return
+        }
         _loading.value = true
         _error.value = null
+        _message.value = null
+        signingUp = true
+
         auth.createUserWithEmailAndPassword(email.trim(), password)
             .addOnSuccessListener { result ->
-                val uid = result.user?.uid
-                if (uid == null) {
-                    _loading.value = false
+                val newUser = result.user
+                if (newUser == null) {
+                    finishSignUp(errorText = "Account was created but could not be loaded. Please sign in.")
                     return@addOnSuccessListener
                 }
+
+                newUser.updateProfile(userProfileChangeRequest { displayName = name.trim() })
+                    .addOnFailureListener { Log.w("Auth", "Could not set displayName", it) }
+
                 val profile = hashMapOf(
                     "name" to name.trim(),
                     "email" to email.trim(),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
-                db.collection("profiles").document(uid).set(profile)
-                    .addOnCompleteListener { _loading.value = false }
+                db.collection("profiles").document(newUser.uid).set(profile)
+                    .addOnSuccessListener {
+                        newUser.sendEmailVerification()
+                            .addOnFailureListener { Log.w("Auth", "Verification email failed", it) }
+                        finishSignUp()
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e("Auth", "Profile write failed", e)
+                        newUser.delete().addOnCompleteListener {
+                            auth.signOut()
+                            finishSignUp(
+                                errorText = "We couldn't save your profile. Please try again."
+                            )
+                        }
+                    }
             }
             .addOnFailureListener {
                 Log.e("Auth", "Sign-up failed", it)
+                finishSignUp(errorText = friendlyMessage(it))
+            }
+    }
+
+    private fun finishSignUp(errorText: String? = null) {
+        signingUp = false
+        if (errorText != null) _error.value = errorText
+        _user.value = auth.currentUser
+        _isEmailVerified.value = auth.currentUser?.isEmailVerified == true
+        _loading.value = false
+    }
+
+    fun sendPasswordReset(email: String) {
+        if (_loading.value) return
+        if (email.isBlank() || !isValidEmail(email)) {
+            _error.value = "Enter a valid email address."
+            return
+        }
+        _loading.value = true
+        _error.value = null
+        _message.value = null
+        auth.sendPasswordResetEmail(email.trim())
+            .addOnSuccessListener {
+                _message.value = "If an account exists for this email, a reset link has been sent."
+                _loading.value = false
+            }
+            .addOnFailureListener {
+                Log.e("Auth", "Password reset failed", it)
                 _error.value = friendlyMessage(it)
                 _loading.value = false
             }
+    }
+
+    fun sendVerificationEmail() {
+        val current = auth.currentUser
+        if (current == null) {
+            _error.value = "You need to be signed in to verify your email."
+            return
+        }
+        if (_loading.value) return
+        _loading.value = true
+        _error.value = null
+        current.sendEmailVerification()
+            .addOnSuccessListener {
+                _message.value = "Verification email sent to ${current.email}."
+                _loading.value = false
+            }
+            .addOnFailureListener {
+                Log.e("Auth", "Verification email failed", it)
+                _error.value = friendlyMessage(it)
+                _loading.value = false
+            }
+    }
+
+    fun refreshEmailVerified() {
+        auth.currentUser?.reload()?.addOnCompleteListener {
+            _isEmailVerified.value = auth.currentUser?.isEmailVerified == true
+        }
     }
 
     fun signOut() {
