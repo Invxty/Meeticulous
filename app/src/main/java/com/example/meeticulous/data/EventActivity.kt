@@ -11,5 +11,6 @@ data class EventActivity(
     val venue: String = "",
     val speaker: String = "",
     val description: String = "",
-    val lastUpdated: Timestamp? = null
+    val lastUpdated: Timestamp? = null,
+    val eventId: String = ""
 )

@@ -1,0 +1,59 @@
+package com.example.meeticulous.viewmodel
+
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+object SessionState {
+    // The event the attendee is viewing (Home, Program, Alerts follow this).
+    private val _selectedEventIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedEventIds: StateFlow<Set<String>> = _selectedEventIds.asStateFlow()
+
+
+
+    //the event the organizer is managing (the code card follows this).
+
+    private val _managedEventId = MutableStateFlow<String?>(null)
+    val managedEventId: StateFlow<String?> = _managedEventId.asStateFlow()
+
+    private val _joined = MutableStateFlow<List<JoinedEvent>>(emptyList())
+    val joined: StateFlow<List<JoinedEvent>> = _joined.asStateFlow()
+
+    private val _joinedLoaded = MutableStateFlow(false)
+    val joinedLoaded: StateFlow<Boolean> = _joinedLoaded.asStateFlow()
+
+    val targetEventIds: Flow<List<String>> =
+        combine(_selectedEventIds, _joined) { selected, all ->
+            val ids = all.map { it.eventId }
+            if (selected.isEmpty()) ids else ids.filter { it in selected }.ifEmpty { ids }
+        }.distinctUntilChanged()
+
+    fun selectEvent(id: String) { _selectedEventIds.value = setOf(id) }  // show only this event
+
+    fun toggleEvent(id: String) {
+        val next = _selectedEventIds.value.toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        // Nothing selected, or everything selected, both mean "show all".
+        _selectedEventIds.value = if (next.isEmpty() || next.size >= _joined.value.size) emptySet() else next
+    }
+
+    fun showAll() { _selectedEventIds.value = emptySet() }
+    fun manageEvent(id: String) { _managedEventId.value = id }
+
+    fun setJoined(list: List<JoinedEvent>) {
+        _joined.value = list
+        _joinedLoaded.value = true
+    }
+    fun clearJoined() {
+        _joined.value = emptyList()
+        _joinedLoaded.value = false
+    }
+    fun reset() {
+        _selectedEventIds.value = emptySet()
+        _managedEventId.value = null
+        clearJoined()
+    }
+}

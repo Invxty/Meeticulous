@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,9 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,13 +60,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.data.EventInfo
 import com.example.meeticulous.ui.theme.JournalPalette
 import com.example.meeticulous.ui.theme.JournalTone
+import com.example.meeticulous.viewmodel.JoinedEvent
 import com.example.meeticulous.viewmodel.HomeViewModel
 import com.example.meeticulous.viewmodel.ProfileViewModel
 import com.example.meeticulous.viewmodel.ProgramViewModel
+import com.example.meeticulous.viewmodel.SessionState
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
@@ -79,7 +86,7 @@ fun DashboardScreen(
     homeVm: HomeViewModel = viewModel(),
     profileVm: ProfileViewModel = viewModel()
 ) {
-    val event by homeVm.event.collectAsState()
+    val events by homeVm.events.collectAsState()
     val raw by vm.activities.collectAsState()
     val error by vm.error.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
@@ -87,12 +94,22 @@ fun DashboardScreen(
 
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
-            delay(30_000)
+            delay(30_000.milliseconds)
             value = System.currentTimeMillis()
         }
     }
 
     val activities = remember(raw) { raw.map { (id, a) -> toUiActivity(id, a) } }
+    val joined by SessionState.joined.collectAsState()
+    val shownEventIds by SessionState.selectedEventIds.collectAsState() // empty = all events
+    val homeError by homeVm.error.collectAsState()
+    val eventNames = remember(joined) { joined.associate { it.eventId to it.name } }
+    val eventOf = remember(raw) { raw.associate { (id, a) -> id to a.eventId } }
+
+    val labelFor: (UiActivity) -> String? = { a ->
+        if (events.size > 1) eventNames[eventOf[a.id]] else null
+    }
+
     val selected = remember(activities, selectedIds) { activities.filter { it.id in selectedIds } }
     val clashes = remember(selected) { computeConflicts(selected).values.sumOf { it.size } / 2 }
 
@@ -139,8 +156,27 @@ fun DashboardScreen(
                 Text(dateFormat.format(Date(now)), style = MaterialTheme.typography.bodyMedium, color = InkSoft)
             }
 
+            // ── Event Filter ───────────────────────────────────
+            if (joined.size > 1) {
+                EventFilterRow(
+                    joined = joined,
+                    shown = shownEventIds,
+                    onAll = { SessionState.showAll() },
+                    onToggle = { SessionState.toggleEvent(it) }
+                )
+            }
+
             // ── Event (bulletin board) ───────────────────────────────────
-            EventBulletin(event)
+            when {
+                events.isEmpty() -> {
+                    EventBulletin(null)
+                    if (joined.isNotEmpty() && homeError != null) {
+                        Text("Could not load events: $homeError", style = MaterialTheme.typography.bodySmall, color = Ink)
+                    }
+                }
+                events.size == 1 -> EventBulletin(events.first())
+                else -> EventStrip(events)
+            }
 
             // ── Happening now / Up next ──────────────────────────────────
             val nowLabel = if (ongoing.isNotEmpty()) "Happening now" else "Up next"
@@ -154,8 +190,8 @@ fun DashboardScreen(
                     ongoing.isEmpty() && upNext.isEmpty() ->
                         Text("All activities have finished. Thanks for joining!", style = MaterialTheme.typography.bodyMedium, color = Ink)
                     else -> {
-                        val shown = if (ongoing.isNotEmpty()) ongoing else upNext
-                        shown.take(4).forEach { MiniActivityRow(it, timeFormat) }
+                        val shown = ongoing.ifEmpty { upNext }
+                        shown.take(4).forEach { MiniActivityRow(it, timeFormat, labelFor(it)) }
                         if (shown.size > 4) {
                             Text("+ ${shown.size - 4} more at the same time", style = MaterialTheme.typography.labelMedium, color = InkSoft)
                         }
@@ -191,7 +227,7 @@ fun DashboardScreen(
                         Text("All your saved activities have finished.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
                     } else {
                         Text("Next in your program", style = MaterialTheme.typography.labelLarge, color = InkSoft)
-                        mySoon.forEach { MiniActivityRow(it, timeFormat) }
+                        mySoon.forEach { MiniActivityRow(it, timeFormat, labelFor(it)) }
                     }
                     if (clashes > 0) {
                         val shape = RoundedCornerShape(14.dp)
@@ -322,6 +358,65 @@ private fun EventBulletin(event: EventInfo?) {
     }
 }
 
+
+@Composable
+private fun EventFilterRow(
+    joined: List<JoinedEvent>,
+    shown: Set<String>, // empty = all events
+    onAll: () -> Unit,
+    onToggle: (String) -> Unit
+) {
+    val colors = FilterChipDefaults.filterChipColors(
+        containerColor = Blush.soft,
+        labelColor = InkSoft,
+        selectedContainerColor = Rose.mid,
+        selectedLabelColor = Ink
+    )
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterChip(selected = shown.isEmpty(), onClick = onAll, label = { Text("All events") }, colors = colors)
+        joined.forEach { e ->
+            FilterChip(
+                selected = e.eventId in shown,
+                onClick = { onToggle(e.eventId) },
+                label = { Text(e.name.ifBlank { "Event" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = colors
+            )
+        }
+    }
+}
+
+/** compact list of every event being shown (used when more than one is on screen). */
+@Composable
+private fun EventStrip(events: List<EventInfo>) {
+    val dateFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
+    DashFolder(label = "Your events · ${events.size}", tone = Plum) {
+        events.forEach { e ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.7f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    e.name.ifBlank { "Untitled event" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Ink
+                )
+                e.date?.toDate()?.let {
+                    Text(dateFormat.format(it), style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                }
+                if (e.venue.isNotBlank()) InfoRow(Icons.Default.LocationOn, e.venue)
+            }
+        }
+    }
+}
+
 /** Tear-off calendar block: month and year on a band, big day number, weekday. */
 @Composable
 private fun DateBlock(date: Date) {
@@ -389,7 +484,8 @@ fun DashFolder(
 }
 
 @Composable
-private fun MiniActivityRow(activity: UiActivity, timeFormat: SimpleDateFormat) {
+private fun MiniActivityRow(activity: UiActivity, timeFormat: SimpleDateFormat, eventName: String? = null) {
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             activity.startMillis?.let { timeFormat.format(Date(it)) } ?: "TBA",
@@ -405,6 +501,17 @@ private fun MiniActivityRow(activity: UiActivity, timeFormat: SimpleDateFormat) 
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
+            if (!eventName.isNullOrBlank()) {
+                Text(
+                    eventName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = InkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 activity.title,
                 style = MaterialTheme.typography.titleSmall,
