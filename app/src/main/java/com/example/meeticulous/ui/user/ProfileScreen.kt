@@ -117,6 +117,7 @@ private val Accent = JournalPalette.Accent
 private val Rose = JournalPalette.Rose
 private val Plum = JournalPalette.Plum
 private val Blush = JournalPalette.Blush
+private val Mauve = JournalPalette.Mauve // sage
 
 private val UsernamePattern = Regex("^[A-Za-z0-9._]{3,20}$")
 
@@ -201,7 +202,15 @@ fun ProfileScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Plum.light, Blush.light, Rose.soft)))
+            .background(
+                Brush.verticalGradient(
+                    // Starts at the exact color of the top bar so there is no visible seam, then eases into the tints.
+                    0f to Cream,
+                    0.22f to Plum.light,
+                    0.6f to Blush.light,
+                    1f to Rose.soft
+                )
+            )
     ) {
         Column(
             Modifier
@@ -280,7 +289,7 @@ fun ProfileScreen(
             } else {
                 // ── About me ─────────────────────────────────────────────
                 CollapsibleFolder(
-                    label = "About me ♡",
+                    label = "About me",
                     tone = Rose,
                     hasError = firstNameError != null || usernameError != null
                 ) {
@@ -306,7 +315,7 @@ fun ProfileScreen(
                 }
 
                 // ── Socials ──────────────────────────────────────────────
-                CollapsibleFolder(label = "Socials ✦", tone = Plum) {
+                CollapsibleFolder(label = "Socials", tone = Plum) {
                     JournalField(
                         linkedin, { linkedin = it }, label = null,
                         title = "LinkedIn", placeholder = "https://www.linkedin.com/in/yourhandle",
@@ -331,7 +340,7 @@ fun ProfileScreen(
             }
 
             // ── Account ──────────────────────────────────────────────────
-            CollapsibleFolder(label = "Account", tone = Blush) {
+            CollapsibleFolder(label = "Account", tone = Mauve) {
                 AccountRow("Email", email.ifBlank { "No email on this account" }, vm.hasPassword) { showEmailDialog = true }
                 AccountRow("Password", "••••••••", vm.hasPassword) { showPasswordDialog = true }
                 if (!vm.hasPassword) {

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,8 +41,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,7 +53,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,7 +76,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
+private val Title = JournalPalette.Title
 private val Cream = JournalPalette.Cream
+private val CardFill = JournalPalette.Card
 private val Rose = JournalPalette.Rose
 private val Blush = JournalPalette.Blush
 private val Mauve = JournalPalette.Mauve
@@ -90,7 +95,6 @@ fun DashboardScreen(
     val raw by vm.activities.collectAsState()
     val error by vm.error.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
-    val selectedIds by vm.selectedIds.collectAsState()
 
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -110,9 +114,6 @@ fun DashboardScreen(
         if (events.size > 1) eventNames[eventOf[a.id]] else null
     }
 
-    val selected = remember(activities, selectedIds) { activities.filter { it.id in selectedIds } }
-    val clashes = remember(selected) { computeConflicts(selected).values.sumOf { it.size } / 2 }
-
     val ongoing = remember(activities, now) {
         activities.filter { it.statusAt(now) == ProgramStatus.ONGOING }
     }
@@ -121,12 +122,6 @@ fun DashboardScreen(
         val upcoming = activities.filter { it.statusAt(now) == ProgramStatus.UPCOMING && it.startMillis != null }
         val first = upcoming.minOfOrNull { it.startMillis ?: Long.MAX_VALUE }
         upcoming.filter { it.startMillis == first }
-    }
-    val mySoon = remember(selected, now) {
-        selected
-            .filter { it.statusAt(now) != ProgramStatus.COMPLETED && it.startMillis != null }
-            .sortedBy { it.startMillis }
-            .take(2)
     }
 
     val profile by profileVm.profile.collectAsState()
@@ -137,7 +132,7 @@ fun DashboardScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Plum.light, Blush.light, Rose.soft)))
+            .background(Cream)
     ) {
         Column(
             Modifier
@@ -148,10 +143,10 @@ fun DashboardScreen(
         ) {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    if (username != null) "Hello $username ✧" else "Hello there ✧",
+                    if (username != null) "Hello $username" else "Hello there",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Ink
+                    color = Title
                 )
                 Text(dateFormat.format(Date(now)), style = MaterialTheme.typography.bodyMedium, color = InkSoft)
             }
@@ -166,7 +161,7 @@ fun DashboardScreen(
                 )
             }
 
-            // ── Event (bulletin board) ───────────────────────────────────
+            // ── Event (bulletin board for one, journal page for many) ────
             when {
                 events.isEmpty() -> {
                     EventBulletin(null)
@@ -175,7 +170,7 @@ fun DashboardScreen(
                     }
                 }
                 events.size == 1 -> EventBulletin(events.first())
-                else -> EventStrip(events)
+                else -> EventJournal(events)
             }
 
             // ── Happening now / Up next ──────────────────────────────────
@@ -207,53 +202,6 @@ fun DashboardScreen(
                 if (activities.isNotEmpty()) JournalButton("See full program", onOpenProgram)
             }
 
-            // ── My Program ───────────────────────────────────────────────
-            DashFolder(label = "My Program ♡", tone = Rose) {
-                if (selected.isEmpty()) {
-                    Text(
-                        "You haven’t added anything yet. Browse the Full Program and tap + on the activities you want to attend.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Ink
-                    )
-                    JournalButton("Browse Full Program", onOpenProgram)
-                } else {
-                    Text(
-                        if (selected.size == 1) "1 activity saved" else "${selected.size} activities saved",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Ink
-                    )
-                    if (mySoon.isEmpty()) {
-                        Text("All your saved activities have finished.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
-                    } else {
-                        Text("Next in your program", style = MaterialTheme.typography.labelLarge, color = InkSoft)
-                        mySoon.forEach { MiniActivityRow(it, timeFormat, labelFor(it)) }
-                    }
-                    if (clashes > 0) {
-                        val shape = RoundedCornerShape(14.dp)
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(shape)
-                                .background(Blush.soft)
-                                .border(1.5.dp, JournalPalette.Accent, shape)
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Warning, contentDescription = null, tint = JournalPalette.Accent, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                if (clashes == 1) "1 schedule clash. Open the program to review it."
-                                else "$clashes schedule clashes. Open the program to review them.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Ink
-                            )
-                        }
-                    }
-                    JournalButton("Open Program", onOpenProgram)
-                }
-            }
-
         }
     }
 }
@@ -273,7 +221,7 @@ private fun EventBulletin(event: EventInfo?) {
             .fillMaxWidth()
             .shadow(6.dp, boardShape, ambientColor = Rose.deep.copy(alpha = 0.25f), spotColor = Rose.deep.copy(alpha = 0.25f))
             .clip(boardShape)
-            .background(Brush.verticalGradient(listOf(Plum.soft, Blush.soft)))
+            .background(Plum.fill)
             .border(1.dp, Plum.deep.copy(alpha = 0.55f), boardShape)
             .drawBehind {
                 // faint cork-like dots
@@ -296,7 +244,7 @@ private fun EventBulletin(event: EventInfo?) {
                     .fillMaxWidth()
                     .shadow(4.dp, paperShape)
                     .clip(paperShape)
-                    .background(Cream)
+                    .background(CardFill)
                     .stitched(Rose.deep.copy(alpha = 0.7f), corner = 8.dp, inset = 5.dp)
                     .padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -321,7 +269,7 @@ private fun EventBulletin(event: EventInfo?) {
                                 event.name.ifBlank { "Untitled event" },
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Ink
+                                color = Title
                             )
                             if (event.venue.isNotBlank()) InfoRow(Icons.Default.LocationOn, event.venue)
                         }
@@ -346,13 +294,7 @@ private fun EventBulletin(event: EventInfo?) {
                     .size(24.dp)
                     .shadow(3.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Rose.light, JournalPalette.Accent),
-                            center = Offset(18f, 18f),
-                            radius = 48f
-                        )
-                    )
+                    .background(JournalPalette.Accent)
             )
         }
     }
@@ -388,30 +330,172 @@ private fun EventFilterRow(
     }
 }
 
-/** compact list of every event being shown (used when more than one is on screen). */
+private const val JOURNAL_PREVIEW_COUNT = 3
+
+/**
+ * All events: a compact notebook page. Each event is one ruled line with a small date sticker.
+ * Shows the first few, folds the rest behind "+ N more", and scrolls inside a capped height.
+ */
 @Composable
-private fun EventStrip(events: List<EventInfo>) {
-    val dateFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
-    DashFolder(label = "Your events · ${events.size}", tone = Plum) {
-        events.forEach { e ->
+private fun EventJournal(events: List<EventInfo>) {
+    var expanded by remember { mutableStateOf(false) }
+    val pageShape = RoundedCornerShape(12.dp)
+    val tones = listOf(Rose, Mauve, Plum) // each event gets its own sticker color
+    val ruleColor = Plum.deep.copy(alpha = 0.45f)
+    val marginColor = JournalPalette.Accent.copy(alpha = 0.35f)
+
+    val weekdayFormat = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
+    val dayFormat = remember { SimpleDateFormat("d", Locale.getDefault()) }
+    val monthFormat = remember { SimpleDateFormat("MMM", Locale.getDefault()) }
+
+    val hidden = events.size - JOURNAL_PREVIEW_COUNT
+    val visible = if (expanded || hidden <= 0) events else events.take(JOURNAL_PREVIEW_COUNT)
+
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        // the page
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .shadow(6.dp, pageShape, ambientColor = Rose.deep.copy(alpha = 0.25f), spotColor = Rose.deep.copy(alpha = 0.25f))
+                .clip(pageShape)
+                .background(CardFill)
+                .border(1.dp, Rose.deep.copy(alpha = 0.4f), pageShape)
+                .drawBehind {
+                    val mx = 36.dp.toPx()
+                    drawLine(marginColor, Offset(mx, 0f), Offset(mx, size.height), strokeWidth = 1.5.dp.toPx())
+                }
+                .padding(start = 48.dp, end = 16.dp, top = 24.dp, bottom = 10.dp)
+        ) {
+            // header
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Your events",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Title
+                )
+                Text(
+                    "${events.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Ink,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Rose.fill)
+                        .border(1.dp, Rose.deep.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                )
+            }
+
+            // entries (scrolls inside a capped height when expanded with lots of events)
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.7f))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .heightIn(max = 300.dp)
+                    .then(if (expanded) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             ) {
-                Text(
-                    e.name.ifBlank { "Untitled event" },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Ink
-                )
-                e.date?.toDate()?.let {
-                    Text(dateFormat.format(it), style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                visible.forEachIndexed { index, e ->
+                    val tone = tones[index % tones.size]
+                    val date = e.date?.toDate()
+                    val stickerShape = RoundedCornerShape(10.dp)
+                    val subtitle = listOfNotNull(
+                        date?.let { weekdayFormat.format(it) },
+                        e.venue.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+
+                    // ruled line above every entry except the first
+                    if (index > 0) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(ruleColor))
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // date sticker
+                        Column(
+                            Modifier
+                                .rotate(if (index % 2 == 0) -2f else 2f)
+                                .size(width = 44.dp, height = 48.dp)
+                                .clip(stickerShape)
+                                .background(tone.fill)
+                                .border(1.dp, tone.deep.copy(alpha = 0.7f), stickerShape),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                date?.let { monthFormat.format(it).uppercase() } ?: "TBA",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = InkSoft
+                            )
+                            Text(
+                                date?.let { dayFormat.format(it) } ?: "✦",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Ink
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                e.name.ifBlank { "Untitled event" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (subtitle.isNotEmpty()) {
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InkSoft,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-                if (e.venue.isNotBlank()) InfoRow(Icons.Default.LocationOn, e.venue)
+            }
+
+            // fold / unfold
+            if (hidden > 0) {
+                Text(
+                    if (expanded) "Show less ▴" else "+ $hidden more ▾",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Title,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // spiral rings across the top edge
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .offset(y = (-10).dp)
+                .padding(horizontal = 28.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            repeat(8) {
+                Box(
+                    Modifier
+                        .size(width = 10.dp, height = 22.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Cream)
+                        .border(2.dp, InkSoft, RoundedCornerShape(50))
+                )
             }
         }
     }
@@ -450,7 +534,7 @@ private fun DateBlock(date: Date) {
     }
 }
 
-/** Folder-shaped card: a label tab on top, a pastel page below with a square top-left corner. */
+/** Folder-shaped card: a label tab on top, a solid-color page below with a square top-left corner. */
 @Composable
 fun DashFolder(
     label: String,
@@ -466,7 +550,7 @@ fun DashFolder(
             color = Ink,
             modifier = Modifier
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .background(Brush.verticalGradient(listOf(tone.mid, tone.soft)))
+                .background(tone.fill)
                 .padding(horizontal = 18.dp, vertical = 8.dp)
         )
         Column(
@@ -474,7 +558,7 @@ fun DashFolder(
                 .fillMaxWidth()
                 .shadow(6.dp, bodyShape, ambientColor = Rose.deep.copy(alpha = 0.25f), spotColor = Rose.deep.copy(alpha = 0.25f))
                 .clip(bodyShape)
-                .background(Brush.verticalGradient(listOf(tone.soft, Cream)))
+                .background(tone.fill)
                 .border(1.dp, tone.deep.copy(alpha = 0.55f), bodyShape)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -495,7 +579,7 @@ private fun MiniActivityRow(activity: UiActivity, timeFormat: SimpleDateFormat, 
             modifier = Modifier
                 .width(78.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color.White.copy(alpha = 0.7f))
+                .background(CardFill)
                 .padding(vertical = 8.dp, horizontal = 6.dp),
             maxLines = 1
         )
@@ -516,7 +600,7 @@ private fun MiniActivityRow(activity: UiActivity, timeFormat: SimpleDateFormat, 
                 activity.title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = Ink,
+                color = Title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

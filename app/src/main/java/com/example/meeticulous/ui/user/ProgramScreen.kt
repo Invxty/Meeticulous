@@ -42,7 +42,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -73,7 +75,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -88,10 +89,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.example.meeticulous.data.EventActivity
 import com.example.meeticulous.ui.theme.JournalPalette
 import com.example.meeticulous.ui.theme.JournalTone
+import androidx.compose.ui.layout.onSizeChanged
+import com.example.meeticulous.viewmodel.JoinedEvent
 import com.example.meeticulous.viewmodel.ProgramViewModel
+import com.example.meeticulous.viewmodel.SessionState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -234,6 +256,8 @@ fun buildDayGroups(activities: List<UiActivity>): List<DayGroup> {
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
 private val Cream = JournalPalette.Cream
+private val Title = JournalPalette.Title
+private val CardFill = JournalPalette.Card
 private val Rose = JournalPalette.Rose
 private val Blush = JournalPalette.Blush
 private val Mauve = JournalPalette.Mauve
@@ -307,7 +331,7 @@ fun ProgramHeader(savedCount: Int) {
                 "Program Flow ✧",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
-                color = Ink
+                color = Title
             )
             Text(
                 "Browse the schedule, keep what you love",
@@ -322,8 +346,8 @@ fun ProgramHeader(savedCount: Int) {
             color = Ink,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Blush.light, Blush.mid)))
-                .border(1.dp, Blush.deep, CircleShape)
+                .background(Rose.fill)
+                .border(1.dp, Rose.deep.copy(alpha = 0.6f), CircleShape)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -350,10 +374,7 @@ private fun FolderTab(label: String, tone: JournalTone, selected: Boolean, modif
         modifier
             .height(height)
             .clip(shape)
-            .background(
-                if (selected) Brush.verticalGradient(listOf(tone.mid, tone.soft))
-                else Brush.verticalGradient(listOf(tone.soft.copy(alpha = 0.55f), tone.soft.copy(alpha = 0.55f)))
-            )
+            .background(if (selected) tone.fill else tone.fill.copy(alpha = 0.55f))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected },
         contentAlignment = Alignment.Center
@@ -388,73 +409,478 @@ fun FolderBody(
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
             .shadow(6.dp, shape, ambientColor = Rose.deep.copy(alpha = 0.25f), spotColor = Rose.deep.copy(alpha = 0.25f))
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(tone.soft, Cream, Cream)))
+            .background(tone.fill)
             .border(1.dp, tone.deep.copy(alpha = 0.55f), shape)
             .binderHoles()
     ) { content() }
 }
 
+// ───────────────────────── Remove confirmation ─────────────────────────
+
+@Composable
+private fun ConfirmRemoveDialog(title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    val buttonShape = RoundedCornerShape(12.dp)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(CardFill)
+                .border(1.dp, Rose.deep.copy(alpha = 0.4f), shape)
+                .padding(horizontal = 20.dp, vertical = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Rose.fill)
+                    .border(1.dp, Rose.deep.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Delete, contentDescription = null, tint = JournalPalette.Accent, modifier = Modifier.size(22.dp))
+            }
+            Text(
+                "Remove from My Program?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Title,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                "“$title” will be taken out of your schedule. You can add it back anytime from the Full Program.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkSoft,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = buttonShape,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Title),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Rose.deep)
+                ) { Text("Cancel", fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f),
+                    shape = buttonShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Title, contentColor = CardFill)
+                ) { Text("Remove", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
 // ───────────────────────── Filters ─────────────────────────
+
+// Filters are multi-select. An empty set means "no filter" (show everything).
+private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
+private val StatusSetSaver = listSaver<Set<ProgramStatus>, String>(
+    save = { set -> set.map { it.name } },
+    restore = { names -> names.map { ProgramStatus.valueOf(it) }.toSet() }
+)
+
+private fun <T> Set<T>.toggle(item: T): Set<T> = if (item in this) this - item else this + item
+
+/** "Events" -> nothing picked, "Day 1" -> one picked, "Events · 3" -> several picked. */
+private fun filterTitle(base: String, picked: List<String>): String = when (picked.size) {
+    0 -> base
+    1 -> picked[0]
+    else -> "$base · ${picked.size}"
+}
+
+private fun statusTone(status: ProgramStatus): JournalTone = when (status) {
+    ProgramStatus.UPCOMING -> Plum
+    ProgramStatus.ONGOING -> Mauve
+    ProgramStatus.COMPLETED -> Blush
+}
 
 @Composable
 fun FilterStrip(
     days: List<Long>,
-    selectedDay: Long,
-    onDay: (Long) -> Unit,
-    status: StatusFilter,
-    onStatus: (StatusFilter) -> Unit,
-    events: List<String>,
-    selectedEvent: String?,
-    onEvent: (String?) -> Unit,
+    selectedDays: Set<Long>,
+    onDays: (Set<Long>) -> Unit,
+    statuses: Set<ProgramStatus>,
+    onStatuses: (Set<ProgramStatus>) -> Unit,
+    joined: List<JoinedEvent>,
+    shownEventIds: Set<String>, // empty = all events (same SessionState as the dashboard)
+    onToggleEvent: (String) -> Unit,
+    onShowAllEvents: () -> Unit,
     dayFormat: SimpleDateFormat
 ) {
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (events.size > 1) {
-            LazyRow(contentPadding = PaddingValues(start = 28.dp, end = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { PillChip("All events", selectedEvent == null, Rose) { onEvent(null) } }
-                items(events) { e -> PillChip(e, selectedEvent == e, Rose) { onEvent(e) } }
-            }
-        }
-        if (days.size > 1) {
-            LazyRow(contentPadding = PaddingValues(start = 28.dp, end = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { PillChip("All dates", selectedDay == ALL_DATES, Blush) { onDay(ALL_DATES) } }
-                items(days) { d -> PillChip(dayFormat.format(java.util.Date(d)), selectedDay == d, Blush) { onDay(d) } }
-            }
-        }
-        LazyRow(contentPadding = PaddingValues(start = 28.dp, end = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(StatusFilter.values().toList()) { f ->
-                val tone = when (f) {
-                    StatusFilter.ALL -> Rose
-                    StatusFilter.UPCOMING -> Plum
-                    StatusFilter.ONGOING -> Mauve
-                    StatusFilter.COMPLETED -> Blush
+    val today = remember { dayStartOf(System.currentTimeMillis()) }
+
+    Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 14.dp, top = 12.dp)) {
+        // Events: full-width bar, journal styled (vanilla when idle, blush with a Rosewood edge when filtering)
+        if (joined.isNotEmpty()) {
+            val names = joined.filter { it.eventId in shownEventIds }.map { it.name.ifBlank { "Event" } }
+            FilterDropdown(
+                title = if (shownEventIds.isEmpty()) "All events" else filterTitle("Events", names),
+                active = shownEventIds.isNotEmpty(),
+                tone = Rose,
+                modifier = Modifier.fillMaxWidth(),
+                matchTriggerWidth = true
+            ) { close ->
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    CheckRow("All events", shownEventIds.isEmpty(), Rose) { onShowAllEvents() }
+                    joined.forEach { e ->
+                        CheckRow(e.name.ifBlank { "Event" }, e.eventId in shownEventIds, Rose) { onToggleEvent(e.eventId) }
+                    }
                 }
-                PillChip(f.label, status == f, tone) { onStatus(f) }
+                DropdownFooter(Rose, canClear = shownEventIds.isNotEmpty(), onClear = onShowAllEvents, onDone = close)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Dates (calendar)
+            if (days.size > 1) {
+                FilterDropdown(
+                    title = filterTitle("Dates", selectedDays.sorted().map { dayFormat.format(Date(it)) }),
+                    active = selectedDays.isNotEmpty(),
+                    tone = Plum,
+                    modifier = Modifier.weight(1f),
+                    popupWidth = 280.dp
+                ) { close ->
+                    CalendarPicker(
+                        days = days,
+                        selected = selectedDays,
+                        today = today,
+                        onToggle = { onDays(selectedDays.toggle(it)) }
+                    )
+                    DropdownFooter(Plum, canClear = selectedDays.isNotEmpty(), onClear = { onDays(emptySet()) }, onDone = close)
+                }
+            }
+
+            // Status
+            FilterDropdown(
+                title = filterTitle("Status", statuses.sortedBy { it.ordinal }.map { it.label }),
+                active = statuses.isNotEmpty(),
+                tone = Mauve,
+                modifier = Modifier.weight(1f)
+            ) { close ->
+                ProgramStatus.values().forEach { st ->
+                    CheckRow(st.label, st in statuses, statusTone(st)) { onStatuses(statuses.toggle(st)) }
+                }
+                DropdownFooter(Mauve, canClear = statuses.isNotEmpty(), onClear = { onStatuses(emptySet()) }, onDone = close)
+            }
+        }
+    }
+}
+
+private val DropdownShape = RoundedCornerShape(12.dp)
+
+/** Opens the dropdown just under its trigger and keeps it inside the window. */
+private class BelowAnchorPositionProvider(
+    private val gapPx: Int,
+    private val marginPx: Int
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
+        return IntOffset(anchorBounds.left.coerceIn(marginPx, maxX), anchorBounds.bottom + gapPx)
+    }
+}
+
+/** Rectangular filter button that opens a panel of [content] beneath it. */
+@Composable
+private fun FilterDropdown(
+    title: String,
+    active: Boolean,
+    tone: JournalTone,
+    modifier: Modifier = Modifier,
+    popupWidth: Dp = 240.dp,
+    matchTriggerWidth: Boolean = false,
+    content: @Composable ColumnScope.(close: () -> Unit) -> Unit
+) {
+    var open by remember { mutableStateOf(false) }
+    var triggerWidthPx by remember { mutableStateOf(0) }
+    val bg by animateColorAsState(if (active) tone.fill else CardFill, label = "filterBg")
+    val density = LocalDensity.current
+    val positioner = remember(density) {
+        BelowAnchorPositionProvider(
+            gapPx = with(density) { 4.dp.roundToPx() },
+            marginPx = with(density) { 12.dp.roundToPx() }
+        )
+    }
+
+    Box(modifier.onSizeChanged { triggerWidthPx = it.width }) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(DropdownShape)
+                .background(bg)
+                .border(1.dp, tone.deep.copy(alpha = if (active || open) 1f else 0.45f), DropdownShape)
+                .clickable(role = Role.DropdownList) { open = !open }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                color = if (active) Title else Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            Icon(
+                if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        if (open) {
+            Popup(
+                popupPositionProvider = positioner,
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                Column(
+                    Modifier
+                        .width(if (matchTriggerWidth && triggerWidthPx > 0) with(density) { triggerWidthPx.toDp() } else popupWidth)
+                        .clip(DropdownShape)
+                        .background(JournalPalette.Card)
+                        .border(1.dp, tone.deep, DropdownShape)
+                ) { content { open = false } }
             }
         }
     }
 }
 
 @Composable
-private fun PillChip(label: String, selected: Boolean, tone: JournalTone, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) tone.mid else Color.White.copy(alpha = 0.75f), label = "pillBg")
+private fun JournalCheckbox(checked: Boolean, tone: JournalTone) {
+    val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier
-            .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .border(1.dp, tone.deep.copy(alpha = if (selected) 1f else 0.45f), CircleShape)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .size(22.dp)
+            .clip(shape)
+            .background(if (checked) tone.fill else CardFill)
+            .border(1.5.dp, tone.deep, shape),
         contentAlignment = Alignment.Center
     ) {
+        if (checked) Icon(Icons.Default.Check, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun CheckRow(
+    label: String,
+    checked: Boolean,
+    tone: JournalTone,
+    sublabel: String? = null,
+    onToggle: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        JournalCheckbox(checked, tone)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (sublabel != null) {
+                Text(sublabel, style = MaterialTheme.typography.labelSmall, color = InkSoft, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DropdownFooter(tone: JournalTone, canClear: Boolean, onClear: () -> Unit, onDone: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(tone.deep.copy(alpha = 0.3f)))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
         Text(
-            label,
+            "Clear",
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = Ink,
-            maxLines = 1
+            fontWeight = FontWeight.Bold,
+            color = Ink.copy(alpha = if (canClear) 1f else 0.35f),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(enabled = canClear, onClick = onClear)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         )
+        val doneShape = RoundedCornerShape(10.dp)
+        Text(
+            "Done",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            modifier = Modifier
+                .clip(doneShape)
+                .background(Rose.fill)
+                .border(1.dp, Rose.deep, doneShape)
+                .clickable(onClick = onDone)
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+        )
+    }
+}
+
+// ───────────────────────── Calendar date filter ─────────────────────────
+
+private data class CalendarCell(val day: Int, val key: Long)
+
+private fun monthStartOf(millis: Long): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = dayStartOf(millis)
+        set(Calendar.DAY_OF_MONTH, 1)
+    }.timeInMillis
+
+private fun shiftMonth(monthStart: Long, delta: Int): Long =
+    Calendar.getInstance().apply {
+        timeInMillis = monthStart
+        add(Calendar.MONTH, delta)
+    }.timeInMillis
+
+/** Sunday-first grid for one month; leading and trailing blanks are null. */
+private fun monthCells(monthStart: Long): List<CalendarCell?> {
+    val cal = Calendar.getInstance().apply { timeInMillis = monthStart }
+    val lead = cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+    val length = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val grid = MutableList<CalendarCell?>(lead) { null }
+    for (d in 1..length) {
+        cal.set(Calendar.DAY_OF_MONTH, d)
+        grid.add(CalendarCell(d, dayStartOf(cal.timeInMillis)))
+    }
+    while (grid.size % 7 != 0) grid.add(null)
+    return grid
+}
+
+/** Month calendar. Days that have activities are highlighted and tappable; tap several to pick several. */
+@Composable
+private fun CalendarPicker(days: List<Long>, selected: Set<Long>, today: Long, onToggle: (Long) -> Unit) {
+    val daySet = remember(days) { days.toSet() }
+    val firstMonth = remember(days) { monthStartOf(days.first()) }
+    val lastMonth = remember(days) { monthStartOf(days.last()) }
+    var month by remember {
+        mutableStateOf(monthStartOf(selected.minOrNull() ?: days.firstOrNull { it >= today } ?: days.first()))
+    }
+    val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+    val cells = remember(month) { monthCells(month) }
+
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            MonthArrow(Icons.Default.KeyboardArrowLeft, "Previous month", month > firstMonth) { month = shiftMonth(month, -1) }
+            Text(
+                monthFormat.format(Date(month)),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Ink
+            )
+            MonthArrow(Icons.Default.KeyboardArrowRight, "Next month", month < lastMonth) { month = shiftMonth(month, 1) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("S", "M", "T", "W", "T", "F", "S").forEach {
+                Text(
+                    it,
+                    modifier = Modifier.width(36.dp),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = InkSoft
+                )
+            }
+        }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                week.forEach { cell ->
+                    DayCell(
+                        cell = cell,
+                        hasActivities = cell != null && cell.key in daySet,
+                        selected = cell != null && cell.key in selected,
+                        isToday = cell != null && cell.key == today,
+                        onClick = { cell?.let { onToggle(it.key) } }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Shaded days have activities. Tap to pick one or more.",
+            style = MaterialTheme.typography.labelSmall,
+            color = InkSoft
+        )
+    }
+}
+
+@Composable
+private fun MonthArrow(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = Ink.copy(alpha = if (enabled) 1f else 0.25f))
+    }
+}
+
+@Composable
+private fun DayCell(cell: CalendarCell?, hasActivities: Boolean, selected: Boolean, isToday: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(
+                when {
+                    selected -> Rose.deep
+                    hasActivities -> Rose.fill
+                    else -> Color.Transparent
+                }
+            )
+            .then(if (isToday && !selected) Modifier.border(1.dp, Rose.deep, CircleShape) else Modifier)
+            .then(
+                if (cell != null && hasActivities)
+                    Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+                else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (cell != null) {
+            Text(
+                cell.day.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (hasActivities) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    selected -> JournalPalette.Card
+                    hasActivities -> Ink
+                    else -> Ink.copy(alpha = 0.3f)
+                }
+            )
+        }
     }
 }
 
@@ -464,14 +890,14 @@ private fun PillChip(label: String, selected: Boolean, tone: JournalTone, onClic
 fun DateTag(label: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            "✦ $label",
+            label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.ExtraBold,
-            color = Ink,
+            color = Title,
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(Brush.verticalGradient(listOf(Blush.light, Blush.mid)))
-                .border(1.dp, Blush.deep, RoundedCornerShape(10.dp))
+                .background(Rose.fill)
+                .border(1.dp, Rose.deep.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         )
         Box(
@@ -513,15 +939,15 @@ fun ParallelNote(count: Int, time: String?) {
 private fun StatusSticker(status: ProgramStatus) {
     val ongoing = status == ProgramStatus.ONGOING
     val bg = when (status) {
-        ProgramStatus.UPCOMING -> Plum.mid
+        ProgramStatus.UPCOMING -> Plum.fill
         ProgramStatus.ONGOING -> InkSoft
-        ProgramStatus.COMPLETED -> Blush.mid
+        ProgramStatus.COMPLETED -> Rose.fill
     }
     Text(
         (if (ongoing) "● " else "") + status.label,
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
-        color = if (ongoing) Color.White else Ink,
+        color = if (ongoing) CardFill else Ink,
         modifier = Modifier
             .clip(CircleShape)
             .background(bg)
@@ -609,7 +1035,7 @@ fun ActivityCard(
             .alpha(if (status == ProgramStatus.COMPLETED) 0.78f else 1f)
             .shadow(4.dp, shape, ambientColor = Rose.deep.copy(alpha = 0.22f), spotColor = Rose.deep.copy(alpha = 0.22f))
             .clip(shape)
-            .background(tone.cardBrush)
+            .background(CardFill)
             .border(
                 width = if (hasConflict) 2.dp else 1.dp,
                 color = if (hasConflict) JournalPalette.Accent else tone.deep.copy(alpha = 0.6f),
@@ -625,7 +1051,7 @@ fun ActivityCard(
                 Modifier
                     .width(66.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.7f))
+                    .background(tone.fill)
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -642,7 +1068,7 @@ fun ActivityCard(
                     activity.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Ink,
+                    color = Title,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -661,11 +1087,11 @@ fun ActivityCard(
             Spacer(Modifier.width(4.dp))
             when {
                 mode == CardMode.MINE ->
-                    RoundAction(Icons.Default.Delete, "Remove from My Program", Color.White, JournalPalette.Accent, onRemove)
+                    RoundAction(Icons.Default.Delete, "Remove from My Program", Rose.fill, JournalPalette.Accent, onRemove)
                 isAdded ->
-                    RoundAction(Icons.Default.Check, "Added to My Program", InkSoft, Color.White, onAdd)
+                    RoundAction(Icons.Default.Check, "Added to My Program", InkSoft, CardFill, onAdd)
                 else ->
-                    RoundAction(Icons.Default.Add, "Add to My Program", Rose.deep, Ink, onAdd)
+                    RoundAction(Icons.Default.Add, "Add to My Program", Rose.deep, CardFill, onAdd)
             }
         }
         Row(
@@ -802,7 +1228,7 @@ fun ActivityDetailSheet(
                     )
                 }
             }
-            Text(activity.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Ink)
+            Text(activity.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Title)
             InfoLine(Icons.Default.DateRange, "$dayLabel · ${activity.timeRange(timeFormat)}")
             InfoLine(Icons.Default.LocationOn, activity.venue)
             if (!activity.speaker.isNullOrBlank()) InfoLine(Icons.Default.Person, "Speaker: ${activity.speaker}")
@@ -849,14 +1275,26 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
         }
     }
 
-    val activities = remember(rawActivities) { rawActivities.map { (docId, a) -> toUiActivity(docId, a) } }
+    // Picking an event reloads the data, and the view model briefly publishes an empty list while it
+    // does. Keep the last real list on screen for that moment so the filters stay mounted (an open
+    // dropdown stays open, day filters are not wiped) and the list does not flash to a skeleton.
+    val settledRaw by produceState(rawActivities, rawActivities) {
+        if (rawActivities.isEmpty()) delay(600)
+        value = rawActivities
+    }
+    val activities = remember(settledRaw) { settledRaw.map { (docId, a) -> toUiActivity(docId, a) } }
+
+    // Events the user joined. Same SessionState as the dashboard's event filter (empty = all events).
+    val joined by SessionState.joined.collectAsState()
+    val shownEventIds by SessionState.selectedEventIds.collectAsState()
+    val eventOf = remember(settledRaw) { settledRaw.associate { (docId, a) -> docId to a.eventId } }
 
     // ── UI state ─────────────────────────────────────────────────────────
     var tab by rememberSaveable { mutableStateOf(0) } // 0 = Full Program, 1 = My Program
-    var dayFilter by rememberSaveable { mutableStateOf(ALL_DATES) }
-    var statusFilter by rememberSaveable { mutableStateOf(StatusFilter.ALL) }
-    var eventFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf<Set<Long>>(emptySet()) }
+    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf<Set<ProgramStatus>>(emptySet()) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingRemoveId by rememberSaveable { mutableStateOf<String?>(null) } // awaiting confirmation
 
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val chipDayFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
@@ -870,17 +1308,15 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     val days = remember(activities) {
         activities.mapNotNull { it.startMillis?.let(::dayStartOf) }.distinct().sorted()
     }
-    val events = remember(activities) { activities.mapNotNull { it.eventName }.distinct().sorted() }
 
-    LaunchedEffect(days) { if (dayFilter != ALL_DATES && dayFilter !in days) dayFilter = ALL_DATES }
-    LaunchedEffect(events) { if (eventFilter != null && eventFilter !in events) eventFilter = null }
+    LaunchedEffect(days) { if (dayFilter.any { it !in days }) dayFilter = dayFilter.filter { it in days }.toSet() }
 
     val source = if (tab == 0) activities else selected
-    val visible = remember(source, dayFilter, statusFilter, eventFilter, now) {
+    val visible = remember(source, dayFilter, statusFilter, shownEventIds, eventOf, now) {
         source.filter { a ->
-            (dayFilter == ALL_DATES || (a.startMillis?.let(::dayStartOf) ?: NO_DATE) == dayFilter) &&
-                    statusFilter.matches(a.statusAt(now)) &&
-                    (eventFilter == null || a.eventName == eventFilter)
+            (dayFilter.isEmpty() || (a.startMillis?.let(::dayStartOf) ?: NO_DATE) in dayFilter) &&
+                    (statusFilter.isEmpty() || a.statusAt(now) in statusFilter) &&
+                    (shownEventIds.isEmpty() || eventOf[a.id] in shownEventIds)
         }
     }
     val groups = remember(visible) { buildDayGroups(visible) }
@@ -920,11 +1356,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(JournalPalette.Plum.light, JournalPalette.Blush.light, JournalPalette.Rose.soft)
-                )
-            )
+            .background(Cream)
     ) {
         Column(Modifier.fillMaxSize()) {
             ProgramHeader(savedCount = selected.size)
@@ -953,17 +1385,18 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                     )
                 }
 
-                val showFilters = activities.isNotEmpty() && (tab == 0 || selected.isNotEmpty())
+                val showFilters = (activities.isNotEmpty() || isLoading) && (tab == 0 || selected.isNotEmpty() || isLoading)
                 if (showFilters) {
                     FilterStrip(
                         days = days,
-                        selectedDay = dayFilter,
-                        onDay = { dayFilter = it },
-                        status = statusFilter,
-                        onStatus = { statusFilter = it },
-                        events = events,
-                        selectedEvent = eventFilter,
-                        onEvent = { eventFilter = it },
+                        selectedDays = dayFilter,
+                        onDays = { dayFilter = it },
+                        statuses = statusFilter,
+                        onStatuses = { statusFilter = it },
+                        joined = joined,
+                        shownEventIds = shownEventIds,
+                        onToggleEvent = { SessionState.toggleEvent(it) },
+                        onShowAllEvents = { SessionState.showAll() },
                         dayFormat = chipDayFormat
                     )
                 }
@@ -976,7 +1409,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                             body = error ?: "The program could not be loaded. Check your connection and reopen this tab."
                         )
 
-                    isLoading -> ProgramSkeleton()
+                    isLoading && activities.isEmpty() -> ProgramSkeleton()
 
                     tab == 0 && activities.isEmpty() ->
                         JournalMessage(
@@ -1001,9 +1434,9 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                             body = "Try a different date or status.",
                             actionLabel = "Clear filters",
                             onAction = {
-                                dayFilter = ALL_DATES
-                                statusFilter = StatusFilter.ALL
-                                eventFilter = null
+                                dayFilter = emptySet()
+                                statusFilter = emptySet()
+                                SessionState.showAll()
                             }
                         )
 
@@ -1033,7 +1466,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                                         timeFormat = timeFormat,
                                         onClick = { detailId = a.id },
                                         onAdd = { addActivity(a) },
-                                        onRemove = { removeActivity(a) }
+                                        onRemove = { pendingRemoveId = a.id }
                                     )
                                 }
                             }
@@ -1060,11 +1493,27 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
             dayLabel = detail.startMillis?.let { sheetDayFormat.format(Date(it)) } ?: "Date to be announced",
             timeFormat = timeFormat,
             onAdd = { addActivity(detail) },
-            onRemove = { removeActivity(detail); detailId = null },
+            onRemove = { pendingRemoveId = detail.id },
             onDismiss = { detailId = null }
         )
     } else if (detailId != null) {
         // The activity was removed from the official program while its sheet was open.
         LaunchedEffect(detailId) { detailId = null }
+    }
+
+    // ── Remove confirmation ──────────────────────────────────────────────
+    val pending = pendingRemoveId?.let { byId[it] }
+    if (pending != null) {
+        ConfirmRemoveDialog(
+            title = pending.title,
+            onConfirm = {
+                removeActivity(pending)
+                if (detailId == pending.id) detailId = null
+                pendingRemoveId = null
+            },
+            onDismiss = { pendingRemoveId = null }
+        )
+    } else if (pendingRemoveId != null) {
+        LaunchedEffect(pendingRemoveId) { pendingRemoveId = null }
     }
 }

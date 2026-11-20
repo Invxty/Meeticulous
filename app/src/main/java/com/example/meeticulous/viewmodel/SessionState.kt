@@ -8,14 +8,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 object SessionState {
+    // Which side of the app the user signed in to. false = attendee, true = organizer.
+    // Set by the toggle on the sign-in screen; cleared on sign-out.
+    private val _organizerMode = MutableStateFlow(false)
+    val organizerMode: StateFlow<Boolean> = _organizerMode.asStateFlow()
+    fun setOrganizerMode(on: Boolean) { _organizerMode.value = on }
+
     // The event the attendee is viewing (Home, Program, Alerts follow this).
     private val _selectedEventIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedEventIds: StateFlow<Set<String>> = _selectedEventIds.asStateFlow()
 
-
-
-    //the event the organizer is managing (the code card follows this).
-
+    // The event the organizer is managing (the code card follows this).
     private val _managedEventId = MutableStateFlow<String?>(null)
     val managedEventId: StateFlow<String?> = _managedEventId.asStateFlow()
 
@@ -52,6 +55,7 @@ object SessionState {
         _joinedLoaded.value = false
     }
     fun reset() {
+        _organizerMode.value = false
         _selectedEventIds.value = emptySet()
         _managedEventId.value = null
         clearJoined()

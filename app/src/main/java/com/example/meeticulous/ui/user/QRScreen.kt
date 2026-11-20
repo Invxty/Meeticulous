@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.ui.theme.JournalPalette
+import com.example.meeticulous.ui.theme.VanillaCream
 import com.example.meeticulous.viewmodel.CardCodec
 import com.example.meeticulous.viewmodel.Connection
 import com.example.meeticulous.viewmodel.ProfileViewModel
@@ -70,6 +71,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.journeyapps.barcodescanner.CaptureActivity
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.launch
@@ -84,6 +86,12 @@ private val Accent = JournalPalette.Accent
 private val Rose = JournalPalette.Rose
 private val Plum = JournalPalette.Plum
 private val Blush = JournalPalette.Blush
+
+/**
+ * The scanner screen, forced to portrait. The library's own CaptureActivity opens in landscape.
+ * Needs the matching <activity> entry in AndroidManifest.xml (see the note in the reply).
+ */
+class PortraitCaptureActivity : CaptureActivity()
 
 /** An attendee card being shown in a dialog. [fresh] is true right after scanning. */
 private data class Detail(val uid: String, val profile: UserProfile, val fresh: Boolean)
@@ -136,7 +144,8 @@ fun QRScreen(
                 setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 setPrompt("Point your camera at an attendee’s QR code")
                 setBeepEnabled(false)
-                setOrientationLocked(false)
+                setOrientationLocked(true)
+                setCaptureActivity(PortraitCaptureActivity::class.java)
             }
         )
     }
@@ -146,7 +155,15 @@ fun QRScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Plum.light, Blush.light, Rose.soft)))
+            .background(
+                Brush.verticalGradient(
+                    // Starts in vanilla cream so there is no visible edge at the top, then eases into the tints.
+                    0f to VanillaCream,
+                    0.22f to Plum.light,
+                    0.6f to Blush.light,
+                    1f to Rose.soft
+                )
+            )
     ) {
         Column(
             Modifier
@@ -174,7 +191,7 @@ fun QRScreen(
             )
 
             if (tab == 0) {
-                DashFolder(label = "My card ♡", tone = Rose) {
+                DashFolder(label = "My card", tone = Rose) {
                     val nothingYet = profile.firstName.isBlank() && profile.lastName.isBlank() &&
                             profile.username.isBlank() && Social.values().all { it.url(profile) == null }
                     if (nothingYet) {
@@ -189,6 +206,7 @@ fun QRScreen(
                         fallbackInitial = email.firstOrNull()?.uppercase() ?: "♡",
                         qr = qr,
                         onQrClick = { showBigQr = true },
+                        showSocialButtons = false, // it's my own card, nothing to connect to
                         onLinkError = { toast("Couldn’t open that link.") }
                     )
                 }
@@ -299,7 +317,8 @@ private fun CardBody(
     fallbackInitial: String,
     qr: ImageBitmap?,
     onQrClick: (() -> Unit)?,
-    onLinkError: () -> Unit
+    onLinkError: () -> Unit,
+    showSocialButtons: Boolean = true
 ) {
     val uriHandler = LocalUriHandler.current
     val photo = remember(profile.photo) { decodeBase64Image(profile.photo) }
@@ -321,7 +340,7 @@ private fun CardBody(
             Text("@${profile.username}", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
         }
 
-        Social.values().forEach { social ->
+        if (showSocialButtons) Social.values().forEach { social ->
             social.url(profile)?.let { url ->
                 OutlinedButton(
                     onClick = { runCatching { uriHandler.openUri(url) }.onFailure { onLinkError() } },

@@ -17,20 +17,30 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.meeticulous.ui.organizer.CreateEventScreen
+import com.example.meeticulous.ui.theme.BlushPetal
 import com.example.meeticulous.ui.theme.JournalPalette
+import com.example.meeticulous.ui.theme.MidnightLagoon
+import com.example.meeticulous.ui.theme.MistySky
+import com.example.meeticulous.ui.theme.VanillaCream
 import com.example.meeticulous.ui.user.AlertsScreen
 import com.example.meeticulous.ui.user.DashboardScreen
 import com.example.meeticulous.ui.user.ProfileScreen
@@ -44,6 +54,15 @@ import com.google.firebase.auth.FirebaseAuth
 
 // Bottom tabs. Alerts and the event screens are NOT tabs: they open from the top bar buttons.
 private val tabs = listOf("Home", "Program", "Connect", "Profile")
+
+// Icon for each bottom tab.
+private val tabIcons: Map<String, ImageVector> = mapOf(
+    "Home" to Icons.Filled.Home,
+    "Program" to Icons.Filled.CalendarMonth,
+    "Connect" to Icons.Filled.QrCode2,
+    "Profile" to Icons.Filled.Person
+)
+
 private const val ALERTS = "Alerts"
 private const val EVENTS = "Events"       // join / switch events / organizer entry points
 private const val CREATE = "Create"
@@ -95,7 +114,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = JournalPalette.Blush.soft) {
+            NavigationBar(containerColor = MidnightLagoon) {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = current == tab,
@@ -105,12 +124,14 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                                 launchSingleTop = true
                             }
                         },
-                        icon = {},
+                        icon = { Icon(tabIcons.getValue(tab), contentDescription = tab) },
                         label = { Text(tab) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedTextColor = JournalPalette.Ink,
-                            unselectedTextColor = JournalPalette.InkSoft,
-                            indicatorColor = JournalPalette.Rose.mid
+                            selectedIconColor = MidnightLagoon,
+                            selectedTextColor = VanillaCream,
+                            unselectedIconColor = MistySky,
+                            unselectedTextColor = MistySky,
+                            indicatorColor = BlushPetal
                         )
                     )
                 }
@@ -153,7 +174,17 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
 
                 )
             }
-            composable(CREATE) { PlaceholderScreen("The create-event form goes here.") }
+            composable(CREATE) {
+                CreateEventScreen(
+                    onCreated = { id ->
+                        SessionState.manageEvent(id) // the code card follows this event
+                        navController.navigate(ORGANIZER) {
+                            popUpTo(CREATE) { inclusive = true } // Back from there returns to Events
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
             composable(MANAGE) {
                 EventPickerScreen(
                     events = owned,
@@ -181,7 +212,7 @@ private fun NoEventPrompt(onOpenEvents: () -> Unit) {
             "No event yet",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
-            color = JournalPalette.Ink
+            color = JournalPalette.Title
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -209,7 +240,7 @@ private fun AppTopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(JournalPalette.Plum.light)
+            .background(JournalPalette.Cream)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -217,14 +248,14 @@ private fun AppTopBar(
     ) {
         if (onBack != null) {
             BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = JournalPalette.Ink)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = JournalPalette.Title)
             Box(Modifier.size(48.dp)) // balances the back button so the title stays centered
         } else {
             Text(
                 "Meeticulous ✧",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = JournalPalette.Ink,
+                color = JournalPalette.Title,
                 modifier = Modifier.padding(start = 8.dp)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -256,7 +287,7 @@ private fun AppTopBar(
 }
 
 @Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun BarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -269,7 +300,7 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, des
                 .border(1.dp, JournalPalette.Rose.deep, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = description, tint = JournalPalette.Ink, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = JournalPalette.Title, modifier = Modifier.size(20.dp))
         }
     }
 }
