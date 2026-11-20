@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
+import com.example.meeticulous.ui.organizer.OrganizerDashboardScreen
 import com.example.meeticulous.ui.organizer.CreateEventScreen
 import com.example.meeticulous.ui.theme.BlushPetal
 import com.example.meeticulous.ui.theme.JournalPalette
@@ -43,6 +45,9 @@ import com.example.meeticulous.ui.theme.MistySky
 import com.example.meeticulous.ui.theme.VanillaCream
 import com.example.meeticulous.ui.user.AlertsScreen
 import com.example.meeticulous.ui.user.DashboardScreen
+import com.example.meeticulous.ui.user.EventPickerScreen
+import com.example.meeticulous.ui.user.EventsScreen
+import com.example.meeticulous.ui.user.OrganizerHomeScreen
 import com.example.meeticulous.ui.user.ProfileScreen
 import com.example.meeticulous.ui.user.ProgramScreen
 import com.example.meeticulous.ui.user.QRScreen
@@ -51,6 +56,7 @@ import com.example.meeticulous.viewmodel.AuthViewModel
 import com.example.meeticulous.viewmodel.EventListViewModel
 import com.example.meeticulous.viewmodel.SessionState
 import com.google.firebase.auth.FirebaseAuth
+
 
 // Bottom tabs. Alerts and the event screens are NOT tabs: they open from the top bar buttons.
 private val tabs = listOf("Home", "Program", "Connect", "Profile")
@@ -68,6 +74,8 @@ private const val EVENTS = "Events"       // join / switch events / organizer en
 private const val CREATE = "Create"
 private const val MANAGE = "Manage"
 private const val ORGANIZER = "Organizer"
+// TEMPORARY: lets unverified emails into the app while testing. Set to false before the final version.
+private const val SKIP_EMAIL_VERIFICATION = true
 
 private fun titleFor(route: String?) = when (route) {
     ALERTS -> "Alerts"
@@ -169,8 +177,6 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                     },
                     onShowAll = { SessionState.showAll(); goHome() },
                     onJoined = { SessionState.showAll(); goHome() },
-                    onCreate = { navController.navigate(CREATE) { launchSingleTop = true } },
-                    onManage = { navController.navigate(MANAGE) { launchSingleTop = true } }
 
                 )
             }
@@ -308,12 +314,16 @@ private fun BarButton(icon: ImageVector, description: String, onClick: () -> Uni
 @Composable
 fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
     val user by vm.user.collectAsState()
+    val verified by vm.isEmailVerified.collectAsState()
     val current = user
-    if (current == null) {
-        LaunchedEffect(Unit) { SessionState.reset() }
-        SignInScreen(vm)
-    } else {
-        SignedInFlow(uid = current.uid, onSignOut = { vm.signOut() })
+
+    when {
+        current == null -> {
+            LaunchedEffect(Unit) { SessionState.reset() }
+            SignInScreen(vm)
+        }
+        !verified && !SKIP_EMAIL_VERIFICATION -> VerifyEmailScreen(vm)
+        else -> SignedInFlow(uid = current.uid, onSignOut = { vm.signOut() })
     }
 }
 
@@ -324,9 +334,23 @@ private fun SignedInFlow(
     onSignOut: () -> Unit,
     eventsVm: EventListViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+
     DisposableEffect(uid) {
         eventsVm.start()
         onDispose { eventsVm.stop() }
     }
-    MeeticulousApp(eventsVm = eventsVm, onSignOut = onSignOut)
+
+    LaunchedEffect(uid) { SessionState.commitOrganizerMode(context) }
+
+
+    val pending by SessionState.pendingOrganizer.collectAsState()
+    val saved by SessionState.organizerMode.collectAsState()
+    val organizerSide = pending ?: saved
+
+    if (organizerSide) {
+        OrganizerDashboardScreen(onSignOut = onSignOut)
+    } else {
+        MeeticulousApp(eventsVm = eventsVm, onSignOut = onSignOut)
+    }
 }

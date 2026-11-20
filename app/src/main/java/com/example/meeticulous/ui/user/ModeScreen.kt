@@ -1,4 +1,4 @@
-package com.example.meeticulous.ui
+package com.example.meeticulous.ui.user
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,7 +48,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.data.EventInfo
 import com.example.meeticulous.ui.theme.JournalPalette
 import com.example.meeticulous.ui.theme.VanillaCream
-import com.example.meeticulous.viewmodel.DebugSeeder
 import com.example.meeticulous.viewmodel.EventCodeViewModel
 import com.example.meeticulous.viewmodel.JoinViewModel
 import com.example.meeticulous.viewmodel.JoinedEvent
@@ -76,8 +75,6 @@ fun EventsScreen(
     onOpenEvent: (String) -> Unit,
     onShowAll: () -> Unit,
     onJoined: () -> Unit,
-    onCreate: () -> Unit,
-    onManage: () -> Unit,
     vm: JoinViewModel = viewModel()
 ) {
     var code by remember { mutableStateOf("") }
@@ -89,16 +86,6 @@ fun EventsScreen(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // DEV ONLY: remove this item (and the DebugSeeder import) before a demo or push.
-        item {
-            var seedMsg by remember { mutableStateOf("") }
-            OutlinedButton(
-                onClick = { DebugSeeder.seed { seedMsg = it } },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Title),
-                border = BorderStroke(1.dp, Title)
-            ) { Text("DEV: create mock events") }
-            if (seedMsg.isNotEmpty()) Text(seedMsg, color = InkSoft, style = MaterialTheme.typography.bodySmall)
-        }
 
         // ── Join with a code ───────────────────────────────────────────
         item {

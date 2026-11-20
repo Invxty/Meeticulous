@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import android.content.Context
 
 object SessionState {
     // Which side of the app the user signed in to. false = attendee, true = organizer.
@@ -13,6 +14,31 @@ object SessionState {
     private val _organizerMode = MutableStateFlow(false)
     val organizerMode: StateFlow<Boolean> = _organizerMode.asStateFlow()
     fun setOrganizerMode(on: Boolean) { _organizerMode.value = on }
+
+    private const val PREFS = "meeticulous_prefs"
+    private const val KEY_ORGANIZER = "organizer_side"
+
+    private val _pendingOrganizer = MutableStateFlow<Boolean?>(null)
+    val pendingOrganizer: StateFlow<Boolean?> = _pendingOrganizer.asStateFlow()
+    fun chooseOrganizerMode(on: Boolean) { _pendingOrganizer.value = on }
+
+    fun loadOrganizerMode(context: Context) {
+        _organizerMode.value = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ORGANIZER, false)
+    }
+
+    fun commitOrganizerMode(context: Context) {
+        _pendingOrganizer.value?.let { switchOrganizerMode(context, it) }
+        _pendingOrganizer.value = null
+    }
+
+    fun switchOrganizerMode(context: Context, on: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ORGANIZER, on).apply()
+        _organizerMode.value = on
+    }
 
     // The event the attendee is viewing (Home, Program, Alerts follow this).
     private val _selectedEventIds = MutableStateFlow<Set<String>>(emptySet())
@@ -55,6 +81,7 @@ object SessionState {
         _joinedLoaded.value = false
     }
     fun reset() {
+        _pendingOrganizer.value = null
         _organizerMode.value = false
         _selectedEventIds.value = emptySet()
         _managedEventId.value = null

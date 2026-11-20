@@ -44,14 +44,17 @@ private val Selected = JournalPalette.Rose.fill // blush tint
 fun SignInScreen(vm: AuthViewModel) {
     var isSignUp by remember { mutableStateOf(false) }
     var asOrganizer by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
+    val message by vm.message.collectAsState()
     val fieldShape = RoundedCornerShape(12.dp)
     val cardShape = RoundedCornerShape(22.dp)
+
 
     Box(
         Modifier
@@ -136,19 +139,30 @@ fun SignInScreen(vm: AuthViewModel) {
                 Spacer(Modifier.height(20.dp))
 
                 if (isSignUp) {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Full name") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                        colors = fieldColors(),
-                        shape = fieldShape,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = firstName,
+                            onValueChange = { firstName = it; vm.clearError() },
+                            label = { Text("First name") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            colors = fieldColors(),
+                            shape = fieldShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = lastName,
+                            onValueChange = { lastName = it; vm.clearError() },
+                            label = { Text("Last name") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                            colors = fieldColors(),
+                            shape = fieldShape,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                 }
-
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -177,12 +191,21 @@ fun SignInScreen(vm: AuthViewModel) {
                     Spacer(Modifier.height(12.dp))
                     Text(it, color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
                 }
+                message?.let{
+                    Spacer(Modifier.height(12.dp))
+                    Text(it, color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+                }
+                if (!isSignUp) {
+                    TextButton(onClick = { vm.sendPasswordReset(email) }) {
+                        Text("Forgot password?", color = Title)
+                    }
+                }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(0.dp))
                 Button(
                     onClick = {
-                        SessionState.setOrganizerMode(asOrganizer) // remember which side was chosen
-                        if (isSignUp) vm.signUp(name, email, password)
+                        SessionState.chooseOrganizerMode(asOrganizer)// remember which side was chosen
+                        if (isSignUp) vm.signUp(firstName, lastName, email, password)
                         else vm.signIn(email, password)
                     },
                     enabled = !loading,
@@ -204,6 +227,7 @@ fun SignInScreen(vm: AuthViewModel) {
                 TextButton(onClick = {
                     isSignUp = !isSignUp
                     vm.clearError()
+                    vm.clearMessage()
                 }) {
                     Text(
                         if (isSignUp) "Already have an account? Sign in" else "No account? Sign up",

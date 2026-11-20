@@ -13,10 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.meeticulous.ui.theme.MeeticulousTheme
 import com.example.meeticulous.ui.MeeticulousRoot
+import com.example.meeticulous.viewmodel.SessionState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SessionState.loadOrganizerMode(this)
         enableEdgeToEdge()
         setContent {
             MeeticulousTheme {
