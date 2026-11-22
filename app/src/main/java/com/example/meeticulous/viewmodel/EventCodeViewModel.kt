@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 import java.security.SecureRandom
 
 
-private object CodeGen {
+internal object CodeGen {
     // No 0/O or 1/I, so codes are easy to read aloud and type
     private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     private val random = SecureRandom()

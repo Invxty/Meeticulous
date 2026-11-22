@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.data.EventInfo
 import com.example.meeticulous.ui.theme.JournalPalette
+import com.example.meeticulous.ui.organizer.ManageEventContent
 import com.example.meeticulous.ui.theme.VanillaCream
+import com.example.meeticulous.viewmodel.AdminCodeViewModel
 import com.example.meeticulous.viewmodel.EventCodeViewModel
 import com.example.meeticulous.viewmodel.JoinViewModel
 import com.example.meeticulous.viewmodel.JoinedEvent
@@ -186,7 +188,7 @@ fun EventCodeCard(vm: EventCodeViewModel = viewModel()) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Event code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+            Text("User event code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
             Text(
                 current ?: "No code yet",
                 style = MaterialTheme.typography.headlineLarge,
@@ -221,15 +223,59 @@ fun EventCodeCard(vm: EventCodeViewModel = viewModel()) {
     }
 }
 
+/** Admin event code: same layout and behaviour as [EventCodeCard], backed by [AdminCodeViewModel]. */
+@Composable
+fun AdminCodeCard(vm: AdminCodeViewModel = viewModel()) {
+    val code by vm.code.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val error by vm.error.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val current = code
+
+    SimpleCard(onClick = null) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Admin event code", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+            Text(
+                current ?: "No code yet",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = if (current != null) 6.sp else 0.sp,
+                color = Title
+            )
+            Text(
+                "For admin access and event management. Keep it private. " +
+                        "Regenerating stops the old code from working.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkSoft,
+                textAlign = TextAlign.Center
+            )
+            error?.let {
+                Text(it, color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.generate() }, enabled = !busy, colors = primaryButtonColors()) {
+                    Text(if (current == null) "Generate code" else "Regenerate", fontWeight = FontWeight.Bold)
+                }
+                if (current != null) {
+                    OutlinedButton(
+                        onClick = { clipboard.setText(AnnotatedString(current)) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Title),
+                        border = BorderStroke(1.dp, Title)
+                    ) { Text("Copy", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun OrganizerHomeScreen() {
-    Column(
-        Modifier.fillMaxSize().background(Cream).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        EventCodeCard()
-        Text("Activity and announcement tools go here.", color = InkSoft)
-    }
+    // User + admin event codes and the full program of the managed event, with add / edit / delete.
+    ManageEventContent()
 }
 
 // ── Small shared pieces for this file ────────────────────────────────────────

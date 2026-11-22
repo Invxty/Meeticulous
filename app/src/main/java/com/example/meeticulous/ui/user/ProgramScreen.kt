@@ -263,7 +263,7 @@ private val Blush = JournalPalette.Blush
 private val Mauve = JournalPalette.Mauve
 private val Plum = JournalPalette.Plum
 
-enum class CardMode { FULL, MINE }
+enum class CardMode { FULL, MINE, ADMIN }
 
 // ───────────────────────── Paper details ─────────────────────────
 
@@ -328,7 +328,7 @@ fun ProgramHeader(savedCount: Int) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Program Flow ✧",
+                "Program Flow",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Title
@@ -478,8 +478,8 @@ private fun ConfirmRemoveDialog(title: String, onConfirm: () -> Unit, onDismiss:
 // ───────────────────────── Filters ─────────────────────────
 
 // Filters are multi-select. An empty set means "no filter" (show everything).
-private val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
-private val StatusSetSaver = listSaver<Set<ProgramStatus>, String>(
+internal val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
+internal val StatusSetSaver = listSaver<Set<ProgramStatus>, String>(
     save = { set -> set.map { it.name } },
     restore = { names -> names.map { ProgramStatus.valueOf(it) }.toSet() }
 )
@@ -506,18 +506,21 @@ fun FilterStrip(
     onDays: (Set<Long>) -> Unit,
     statuses: Set<ProgramStatus>,
     onStatuses: (Set<ProgramStatus>) -> Unit,
-    joined: List<JoinedEvent>,
+    joined: List<JoinedEvent> = emptyList(),
     shownEventIds: Set<String>, // empty = all events (same SessionState as the dashboard)
     onToggleEvent: (String) -> Unit,
     onShowAllEvents: () -> Unit,
-    dayFormat: SimpleDateFormat
+    dayFormat: SimpleDateFormat,
+    eventOptions: List<Pair<String, String>>? = null, // (eventId, name); used instead of [joined] when given
+    showActivityFilters: Boolean = true // false = only the Events bar (nothing to filter by date/status)
 ) {
+    val options = eventOptions ?: joined.map { it.eventId to it.name }
     val today = remember { dayStartOf(System.currentTimeMillis()) }
 
     Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 14.dp, top = 12.dp)) {
         // Events: full-width bar, journal styled (vanilla when idle, blush with a Rosewood edge when filtering)
-        if (joined.isNotEmpty()) {
-            val names = joined.filter { it.eventId in shownEventIds }.map { it.name.ifBlank { "Event" } }
+        if (options.isNotEmpty()) {
+            val names = options.filter { it.first in shownEventIds }.map { it.second.ifBlank { "Event" } }
             FilterDropdown(
                 title = if (shownEventIds.isEmpty()) "All events" else filterTitle("Events", names),
                 active = shownEventIds.isNotEmpty(),
@@ -527,16 +530,16 @@ fun FilterStrip(
             ) { close ->
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     CheckRow("All events", shownEventIds.isEmpty(), Rose) { onShowAllEvents() }
-                    joined.forEach { e ->
-                        CheckRow(e.name.ifBlank { "Event" }, e.eventId in shownEventIds, Rose) { onToggleEvent(e.eventId) }
+                    options.forEach { (id, name) ->
+                        CheckRow(name.ifBlank { "Event" }, id in shownEventIds, Rose) { onToggleEvent(id) }
                     }
                 }
                 DropdownFooter(Rose, canClear = shownEventIds.isNotEmpty(), onClear = onShowAllEvents, onDone = close)
             }
-            Spacer(Modifier.height(8.dp))
+            if (showActivityFilters) Spacer(Modifier.height(8.dp))
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (showActivityFilters) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Dates (calendar)
             if (days.size > 1) {
                 FilterDropdown(
@@ -616,12 +619,12 @@ private fun FilterDropdown(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(48.dp)
                 .clip(DropdownShape)
                 .background(bg)
                 .border(1.dp, tone.deep.copy(alpha = if (active || open) 1f else 0.45f), DropdownShape)
                 .clickable(role = Role.DropdownList) { open = !open }
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -634,6 +637,7 @@ private fun FilterDropdown(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            Spacer(Modifier.width(8.dp))
             Icon(
                 if (open) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
@@ -1086,6 +1090,7 @@ fun ActivityCard(
             }
             Spacer(Modifier.width(4.dp))
             when {
+                mode == CardMode.ADMIN -> Unit // organizers manage the program from the event page
                 mode == CardMode.MINE ->
                     RoundAction(Icons.Default.Delete, "Remove from My Program", Rose.fill, JournalPalette.Accent, onRemove)
                 isAdded ->
@@ -1143,10 +1148,10 @@ fun NoticeBanner(text: String, tone: JournalTone, icon: ImageVector = Icons.Defa
 
 @Composable
 fun JournalMessage(
-    mark: String,
     title: String,
     body: String,
     modifier: Modifier = Modifier,
+    mark: String = "", // optional decorative symbol above the title
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
@@ -1155,8 +1160,10 @@ fun JournalMessage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(mark, style = MaterialTheme.typography.displaySmall)
-        Spacer(Modifier.height(8.dp))
+        if (mark.isNotBlank()) {
+            Text(mark, style = MaterialTheme.typography.displaySmall)
+            Spacer(Modifier.height(8.dp))
+        }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = InkSoft, textAlign = TextAlign.Center)
@@ -1385,7 +1392,10 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                     )
                 }
 
-                val showFilters = (activities.isNotEmpty() || isLoading) && (tab == 0 || selected.isNotEmpty() || isLoading)
+                // Date/Status only make sense when there is something to filter. The Events bar stays whenever
+                // the user has joined events, so an empty event (or empty My Program) never traps them there.
+                val showActivityFilters = source.isNotEmpty() || isLoading
+                val showFilters = showActivityFilters || joined.isNotEmpty() || shownEventIds.isNotEmpty()
                 if (showFilters) {
                     FilterStrip(
                         days = days,
@@ -1397,14 +1407,14 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                         shownEventIds = shownEventIds,
                         onToggleEvent = { SessionState.toggleEvent(it) },
                         onShowAllEvents = { SessionState.showAll() },
-                        dayFormat = chipDayFormat
+                        dayFormat = chipDayFormat,
+                        showActivityFilters = showActivityFilters
                     )
                 }
 
                 when {
                     activities.isEmpty() && error != null ->
                         JournalMessage(
-                            mark = "☁",
                             title = "Schedule not available",
                             body = error ?: "The program could not be loaded. Check your connection and reopen this tab."
                         )
@@ -1413,14 +1423,12 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
 
                     tab == 0 && activities.isEmpty() ->
                         JournalMessage(
-                            mark = "✧",
                             title = "No activities yet",
                             body = "The organizers haven’t published the program. Check back soon."
                         )
 
                     tab == 1 && selected.isEmpty() ->
                         JournalMessage(
-                            mark = "🐰",
                             title = "My Program is empty",
                             body = "Browse the Full Program and tap + on the activities you want to attend.",
                             actionLabel = "Browse Full Program",
@@ -1429,7 +1437,6 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
 
                     visible.isEmpty() ->
                         JournalMessage(
-                            mark = "✦",
                             title = "Nothing matches these filters",
                             body = "Try a different date or status.",
                             actionLabel = "Clear filters",
