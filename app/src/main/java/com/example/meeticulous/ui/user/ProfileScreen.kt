@@ -3,7 +3,7 @@ package com.example.meeticulous.ui.user
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import android.util.Patterns
@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -128,7 +129,7 @@ private const val MAX_ZOOM = 6f
 @Composable
 fun ProfileScreen(
     onSignOut: () -> Unit,
-    vm: ProfileViewModel = viewModel()
+    vm: ProfileViewModel = viewModel(),
 ) {
     val profile by vm.profile.collectAsState()
     val isLoading by vm.isLoading.collectAsState()
@@ -145,9 +146,9 @@ fun ProfileScreen(
     var github by rememberSaveable(profile) { mutableStateOf(profile.github) }
     var photo by rememberSaveable(profile) { mutableStateOf(profile.photo) }
 
-    var showEmailDialog by rememberSaveable { mutableStateOf(false) }
-    var showPasswordDialog by rememberSaveable { mutableStateOf(false) }
-    var showConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showEmailDialog by rememberSaveable { mutableStateOf(value = false) }
+    var showPasswordDialog by rememberSaveable { mutableStateOf(value = false) }
+    var showConfirmDialog by rememberSaveable { mutableStateOf(value = false) }
     var cropUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val edited = UserProfile(
@@ -173,7 +174,7 @@ fun ProfileScreen(
         !UsernamePattern.matches(username.trim()) -> "3 to 20 letters, numbers, dots or underscores"
         else -> null
     }
-    val canSave = dirty && firstNameError == null && usernameError == null
+    val canSave = dirty && (firstNameError == null) && (usernameError == null)
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -185,7 +186,7 @@ fun ProfileScreen(
     }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) cropUri = uri
+        uri?.let { cropUri = it }
     }
     fun launchPicker() {
         pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -196,7 +197,7 @@ fun ProfileScreen(
         if (letters.isNotEmpty()) letters.joinToString("").uppercase()
         else email.firstOrNull()?.uppercase() ?: "♡"
     }
-    val displayName = listOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ")
+    val displayName = sequenceOf(profile.firstName, profile.lastName).filter { it.isNotBlank() }.joinToString(" ")
     val photoImage = remember(photo) { decodePhoto(photo) }
 
     Box(
@@ -318,7 +319,7 @@ fun ProfileScreen(
                 CollapsibleFolder(label = "Socials", tone = Plum) {
                     JournalField(
                         linkedin, { linkedin = it }, label = null,
-                        title = "LinkedIn", placeholder = "https://www.linkedin.com/in/yourhandle",
+                        title = "LinkedIn", placeholder = "linkedin.com/in/yourhandle",
                         keyboardType = KeyboardType.Uri
                     )
                     JournalField(
@@ -412,12 +413,11 @@ fun ProfileScreen(
             onCropped = { base64 ->
                 photo = base64
                 cropUri = null
-            },
-            onLoadFailed = {
-                cropUri = null
-                toast("That image could not be opened. Try another one.")
             }
-        )
+        ) {
+            cropUri = null
+            toast("That image could not be opened. Try another one.")
+        }
     }
 
     // ── Confirm changes ──────────────────────────────────────────────────
@@ -637,7 +637,7 @@ private fun CropPhotoDialog(
     onLoadFailed: () -> Unit
 ) {
     val context = LocalContext.current
-    var loaded by remember(uri) { mutableStateOf(false) }
+    var loaded by remember(uri) { mutableStateOf(value = false) }
     val bitmap by produceState<Bitmap?>(null, uri) {
         value = withContext(Dispatchers.IO) { loadBitmap(context, uri) }
         loaded = true
@@ -647,7 +647,7 @@ private fun CropPhotoDialog(
     val image: ImageBitmap? = remember(bitmap) { bitmap?.asImageBitmap() }
 
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
-    var zoom by remember { mutableStateOf(1f) }
+    var zoom by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     // Diameter of the crop circle in view pixels.
@@ -684,7 +684,7 @@ private fun CropPhotoDialog(
         val right = (left + srcSide).roundToInt().coerceIn(left + 1, b.width)
         val bottom = (top + srcSide).roundToInt().coerceIn(top + 1, b.height)
 
-        val out = Bitmap.createBitmap(PHOTO_SIZE_PX, PHOTO_SIZE_PX, Bitmap.Config.ARGB_8888)
+        val out = androidx.core.graphics.createBitmap(PHOTO_SIZE_PX, PHOTO_SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(out)
         canvas.drawColor(android.graphics.Color.WHITE)
         canvas.drawBitmap(
@@ -847,7 +847,7 @@ private fun ChangeEmailDialog(
 ) {
     var newEmail by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(value = false) }
     var error by remember { mutableStateOf<String?>(null) }
     val emailValid = Patterns.EMAIL_ADDRESS.matcher(newEmail.trim()).matches()
 
@@ -895,7 +895,7 @@ private fun ChangePasswordDialog(
     var current by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(value = false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val tooShort = newPassword.isNotEmpty() && newPassword.length < 6

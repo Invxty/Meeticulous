@@ -2,6 +2,7 @@
 
 package com.example.meeticulous.ui.organizer
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -66,9 +67,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,6 +105,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.launch
 
 private val Ink = JournalPalette.Ink
@@ -163,11 +165,11 @@ private fun ManageEventBody(
     val organizers by organizersVm.organizers.collectAsState()
     val isCreator by organizersVm.isCreator.collectAsState()
     val organizersBusy by organizersVm.busy.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
 
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
-            delay(30_000)
+            delay(30_000.milliseconds)
             value = System.currentTimeMillis()
         }
     }
@@ -175,6 +177,12 @@ private fun ManageEventBody(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     fun say(message: String) { scope.launch { snackbar.showSnackbar(message) } }
+    fun copyCode(code: String, message: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipData.newPlainText("Meeticulous code", code).toClipEntry())
+            snackbar.showSnackbar(message)
+        }
+    }
 
     var editor by remember { mutableStateOf<EditorState?>(null) }
     var pendingSave by remember { mutableStateOf<ActivityDraft?>(null) }
@@ -214,8 +222,8 @@ private fun ManageEventBody(
                     userBusy = userBusy,
                     adminBusy = adminBusy,
                     errors = listOfNotNull(userCodeError, adminCodeError),
-                    onCopyUser = { userCode?.let { clipboard.setText(AnnotatedString(it)); say("User code copied") } },
-                    onCopyAdmin = { adminCode?.let { clipboard.setText(AnnotatedString(it)); say("Admin code copied") } },
+                    onCopyUser = { userCode?.let { copyCode(it, "User code copied") } },
+                    onCopyAdmin = { adminCode?.let { copyCode(it, "Admin code copied") } },
                     onNewUser = { if (userCode == null) userCodeVm.generate() else pendingRegen = "user" },
                     onNewAdmin = { if (adminCode == null) adminCodeVm.generate() else pendingRegen = "admin" }
                 )
@@ -262,7 +270,7 @@ private fun ManageEventBody(
                     }
                 }
             }
-            loadError?.let { msg -> item(key = "error") { NoticeBanner(msg, Rose, Icons.Default.Warning) } }
+            loadError?.let { msg -> item(key = "error") { NoticeBanner(msg, Rose, icon = Icons.Default.Warning) } }
             if (activities.isEmpty() && loadError == null) {
                 item(key = "empty") {
                     JournalMessage(
@@ -517,7 +525,7 @@ private fun OrganizersRow(count: Int, onClick: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         Text(count.toString(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = InkSoft)
-        Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -797,7 +805,7 @@ private fun ActivityEditorDialog(
                     )
                 }
                 if (showScheduleError) {
-                    Text(scheduleError.orEmpty(), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = JournalPalette.Accent)
+                    Text(scheduleError, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = JournalPalette.Accent)
                 }
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {

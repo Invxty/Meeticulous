@@ -50,7 +50,7 @@ class JoinViewModel : ViewModel() {
                         // 3. Now we can read the event, so save it to our own list
                         db.collection("events").document(eventId).get()
                             .addOnSuccessListener { ev ->
-                                val entry = hashMapOf<String, Any?>(
+                                val entry = hashMapOf(
                                     "name" to ev.getString("name").orEmpty(),
                                     "venue" to ev.getString("venue").orEmpty(),
                                     "date" to ev.getTimestamp("date"),

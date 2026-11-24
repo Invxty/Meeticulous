@@ -103,7 +103,7 @@ class OrganizerAnnouncementViewModel : ViewModel() {
         if (text.isEmpty()) return onResult("Write a message first.")
         if (text.length > MAX_MESSAGE) return onResult("Keep the message under $MAX_MESSAGE characters.")
 
-        val fields = mutableMapOf<String, Any>(
+        val fields = mutableMapOf(
             "eventId" to eventId,
             "title" to titleFor(eventName, activity),
             "message" to text,

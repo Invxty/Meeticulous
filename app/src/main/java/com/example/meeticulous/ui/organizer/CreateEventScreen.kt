@@ -86,7 +86,6 @@ private const val PICKER_SCALE = 0.8f
  * start and end time), where (venue), then the free-text description last.
  * Required: name, date, start and end time, venue. Organizer and description are optional.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateEventScreen(
     onCreated: (String) -> Unit,
@@ -258,7 +257,6 @@ fun CreateEventScreen(
     }
 
     timeTarget?.let { target ->
-        // key() so the END dialog starts fresh after START is confirmed.
         key(target) {
             val isStart = target == TimeTarget.START
             TimeDialog(
@@ -339,7 +337,6 @@ private fun Shrunk(naturalWidth: Dp? = null, content: @Composable () -> Unit) {
 }
 
 /** Small calendar dialog: just the month grid, no big header. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateDialog(
     initialUtcMillis: Long?,

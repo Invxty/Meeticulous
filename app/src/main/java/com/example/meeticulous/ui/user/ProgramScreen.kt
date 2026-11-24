@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -42,9 +41,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,6 +57,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -94,8 +93,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.platform.LocalDensity
@@ -119,6 +118,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.launch
 
 // ───────────────────────── Models & schedule logic ─────────────────────────
@@ -127,20 +128,6 @@ enum class ProgramStatus(val label: String) {
     UPCOMING("Upcoming"),
     ONGOING("Ongoing"),
     COMPLETED("Completed")
-}
-
-enum class StatusFilter(val label: String) {
-    ALL("All"),
-    UPCOMING("Upcoming"),
-    ONGOING("Ongoing"),
-    COMPLETED("Done");
-
-    fun matches(status: ProgramStatus): Boolean = when (this) {
-        ALL -> true
-        UPCOMING -> status == ProgramStatus.UPCOMING
-        ONGOING -> status == ProgramStatus.ONGOING
-        COMPLETED -> status == ProgramStatus.COMPLETED
-    }
 }
 
 /**
@@ -191,7 +178,7 @@ data class UiActivity(
 /** Activity id -> the other selected activities it overlaps with. Only clashing ids are present. */
 fun computeConflicts(selected: List<UiActivity>): Map<String, List<UiActivity>> =
     selected
-        .associate { a -> a.id to selected.filter { a.overlaps(it) } }
+        .associateBy({ it.id }, { activity -> selected.filter { activity.overlaps(it) } })
         .filterValues { it.isNotEmpty() }
 
 /**
@@ -206,16 +193,15 @@ fun toUiActivity(docId: String, a: EventActivity): UiActivity = UiActivity(
     endMillis = a.endTime?.toDate()?.time,
     venue = a.venue,
     speaker = a.speaker.takeIf { it.isNotBlank() },
-    eventName = null
+    eventName = null,
 )
 
 const val NO_DATE = Long.MAX_VALUE
-const val ALL_DATES = -1L
 
 data class SlotGroup(val startMillis: Long?, val items: List<UiActivity>)
 
 data class DayGroup(val dayKey: Long, val label: String, val slots: List<SlotGroup>) {
-    val count: Int get() = slots.sumOf { it.items.size }
+    val count: Int get() = slots.sumOf { (_, items) -> items.size }
 }
 
 fun dayStartOf(millis: Long): Long =
@@ -234,7 +220,7 @@ fun dayStartOf(millis: Long): Long =
 fun buildDayGroups(activities: List<UiActivity>): List<DayGroup> {
     val labelFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
     val sorted = activities.sortedWith(
-        compareBy<UiActivity>(
+        compareBy(
             { it.startMillis ?: Long.MAX_VALUE },
             { it.effectiveEnd ?: Long.MAX_VALUE },
             { it.title.lowercase() }
@@ -273,7 +259,7 @@ fun Modifier.stitched(color: Color, corner: Dp = 22.dp, inset: Dp = 5.dp): Modif
     drawRoundRect(
         color = color,
         topLeft = Offset(i, i),
-        size = Size(size.width - 2 * i, size.height - 2 * i),
+        size = Size(size.width - (2 * i), size.height - (2 * i)),
         cornerRadius = CornerRadius((corner - inset).toPx()),
         style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
     )
@@ -306,11 +292,11 @@ private fun ConnectivityManager.isOnlineNow(): Boolean =
 fun rememberIsOnline(): Boolean {
     val context = LocalContext.current
     val cm = remember { context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    var online by remember { mutableStateOf(runCatching { cm?.isOnlineNow() ?: true }.getOrDefault(true)) }
+    var online by remember { mutableStateOf(runCatching { cm?.isOnlineNow() ?: true }.getOrDefault(defaultValue = true)) }
     DisposableEffect(cm) {
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { online = true }
-            override fun onLost(network: Network) { online = runCatching { cm?.isOnlineNow() ?: true }.getOrDefault(true) }
+            override fun onLost(network: Network) { online = runCatching { cm?.isOnlineNow() ?: true }.getOrDefault(defaultValue = true) }
         }
         val registered = runCatching { cm?.registerDefaultNetworkCallback(callback) }.isSuccess
         onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
@@ -478,11 +464,10 @@ private fun ConfirmRemoveDialog(title: String, onConfirm: () -> Unit, onDismiss:
 // ───────────────────────── Filters ─────────────────────────
 
 // Filters are multi-select. An empty set means "no filter" (show everything).
-internal val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }, restore = { it.toSet() })
-internal val StatusSetSaver = listSaver<Set<ProgramStatus>, String>(
-    save = { set -> set.map { it.name } },
-    restore = { names -> names.map { ProgramStatus.valueOf(it) }.toSet() }
-)
+internal val LongSetSaver = listSaver<Set<Long>, Long>(save = { it.toList() }) { it.toSet() }
+internal val StatusSetSaver = listSaver(
+    save = { set -> set.map { it.name } }
+) { names -> names.asSequence().map { ProgramStatus.valueOf(it) }.toSet() }
 
 private fun <T> Set<T>.toggle(item: T): Set<T> = if (item in this) this - item else this + item
 
@@ -566,7 +551,7 @@ fun FilterStrip(
                 tone = Mauve,
                 modifier = Modifier.weight(1f)
             ) { close ->
-                ProgramStatus.values().forEach { st ->
+                ProgramStatus.entries.forEach { st ->
                     CheckRow(st.label, st in statuses, statusTone(st)) { onStatuses(statuses.toggle(st)) }
                 }
                 DropdownFooter(Mauve, canClear = statuses.isNotEmpty(), onClear = { onStatuses(emptySet()) }, onDone = close)
@@ -605,7 +590,7 @@ private fun FilterDropdown(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
-    var triggerWidthPx by remember { mutableStateOf(0) }
+    var triggerWidthPx by remember { mutableIntStateOf(0) }
     val bg by animateColorAsState(if (active) tone.fill else CardFill, label = "filterBg")
     val density = LocalDensity.current
     val positioner = remember(density) {
@@ -706,8 +691,8 @@ private fun CheckRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (sublabel != null) {
-                Text(sublabel, style = MaterialTheme.typography.labelSmall, color = InkSoft, maxLines = 1)
+            sublabel?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = InkSoft, maxLines = 1)
             }
         }
     }
@@ -766,11 +751,11 @@ private fun shiftMonth(monthStart: Long, delta: Int): Long =
 /** Sunday-first grid for one month; leading and trailing blanks are null. */
 private fun monthCells(monthStart: Long): List<CalendarCell?> {
     val cal = Calendar.getInstance().apply { timeInMillis = monthStart }
-    val lead = cal.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY
+    val lead = cal[Calendar.DAY_OF_WEEK] - Calendar.SUNDAY
     val length = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     val grid = MutableList<CalendarCell?>(lead) { null }
     for (d in 1..length) {
-        cal.set(Calendar.DAY_OF_MONTH, d)
+        cal[Calendar.DAY_OF_MONTH] = d
         grid.add(CalendarCell(d, dayStartOf(cal.timeInMillis)))
     }
     while (grid.size % 7 != 0) grid.add(null)
@@ -784,7 +769,7 @@ private fun CalendarPicker(days: List<Long>, selected: Set<Long>, today: Long, o
     val firstMonth = remember(days) { monthStartOf(days.first()) }
     val lastMonth = remember(days) { monthStartOf(days.last()) }
     var month by remember {
-        mutableStateOf(monthStartOf(selected.minOrNull() ?: days.firstOrNull { it >= today } ?: days.first()))
+        mutableLongStateOf(monthStartOf(selected.minOrNull() ?: days.firstOrNull { it >= today } ?: days.first()))
     }
     val monthFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
     val cells = remember(month) { monthCells(month) }
@@ -795,14 +780,14 @@ private fun CalendarPicker(days: List<Long>, selected: Set<Long>, today: Long, o
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            MonthArrow(Icons.Default.KeyboardArrowLeft, "Previous month", month > firstMonth) { month = shiftMonth(month, -1) }
+            MonthArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", month > firstMonth) { month = shiftMonth(month, -1) }
             Text(
                 monthFormat.format(Date(month)),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.ExtraBold,
                 color = Ink
             )
-            MonthArrow(Icons.Default.KeyboardArrowRight, "Next month", month < lastMonth) { month = shiftMonth(month, 1) }
+            MonthArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", month < lastMonth) { month = shiftMonth(month, 1) }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1059,11 +1044,11 @@ fun ActivityCard(
                     .padding(vertical = 8.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val start = activity.startMillis?.let { timeFormat.format(java.util.Date(it)) } ?: "TBA"
+                val start = activity.startMillis?.let { timeFormat.format(Date(it)) } ?: "TBA"
                 Text(start, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Ink, textAlign = TextAlign.Center)
                 activity.endMillis?.let {
                     Text("to", style = MaterialTheme.typography.labelSmall, color = InkSoft)
-                    Text(timeFormat.format(java.util.Date(it)), style = MaterialTheme.typography.labelSmall, color = InkSoft, textAlign = TextAlign.Center)
+                    Text(timeFormat.format(Date(it)), style = MaterialTheme.typography.labelSmall, color = InkSoft, textAlign = TextAlign.Center)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -1128,7 +1113,7 @@ fun ActivityCard(
 // ───────────────────────── Banners and message states ─────────────────────────
 
 @Composable
-fun NoticeBanner(text: String, tone: JournalTone, icon: ImageVector = Icons.Default.Info, modifier: Modifier = Modifier) {
+fun NoticeBanner(text: String, tone: JournalTone, modifier: Modifier = Modifier, icon: ImageVector = Icons.Default.Info) {
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier
@@ -1277,7 +1262,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     // Refresh Upcoming / Ongoing / Completed twice a minute.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
-            delay(30_000)
+            delay(30.seconds)
             value = System.currentTimeMillis()
         }
     }
@@ -1286,7 +1271,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     // does. Keep the last real list on screen for that moment so the filters stay mounted (an open
     // dropdown stays open, day filters are not wiped) and the list does not flash to a skeleton.
     val settledRaw by produceState(rawActivities, rawActivities) {
-        if (rawActivities.isEmpty()) delay(600)
+        if (rawActivities.isEmpty()) delay(600.milliseconds)
         value = rawActivities
     }
     val activities = remember(settledRaw) { settledRaw.map { (docId, a) -> toUiActivity(docId, a) } }
@@ -1297,9 +1282,9 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     val eventOf = remember(settledRaw) { settledRaw.associate { (docId, a) -> docId to a.eventId } }
 
     // ── UI state ─────────────────────────────────────────────────────────
-    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Full Program, 1 = My Program
-    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf<Set<Long>>(emptySet()) }
-    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf<Set<ProgramStatus>>(emptySet()) }
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Full Program, 1 = My Program
+    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
+    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRemoveId by rememberSaveable { mutableStateOf<String?>(null) } // awaiting confirmation
 
@@ -1381,14 +1366,14 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                     NoticeBanner("The official schedule could not be refreshed. Showing the last version.", JournalPalette.Blush)
                 }
                 if (tab == 1 && syncError != null) {
-                    NoticeBanner(syncError ?: "", JournalPalette.Rose, Icons.Default.Warning)
+                    NoticeBanner(syncError ?: "", JournalPalette.Rose, icon = Icons.Default.Warning)
                 }
                 if (tab == 1 && conflictPairs > 0) {
                     NoticeBanner(
                         if (conflictPairs == 1) "1 schedule clash in My Program. Check the flagged cards and choose what to attend."
                         else "$conflictPairs schedule clashes in My Program. Check the flagged cards and choose what to attend.",
                         JournalPalette.Rose,
-                        Icons.Default.Warning
+                        icon = Icons.Default.Warning
                     )
                 }
 

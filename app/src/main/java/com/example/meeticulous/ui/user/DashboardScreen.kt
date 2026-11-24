@@ -29,12 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -199,7 +197,7 @@ fun DashboardScreen(
                         }
                     }
                 }
-                if (activities.isNotEmpty()) JournalButton("See full program", onOpenProgram)
+                if (activities.isNotEmpty()) JournalButton(onOpenProgram)
             }
 
         }
@@ -623,13 +621,13 @@ private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 }
 
 @Composable
-private fun JournalButton(label: String, onClick: () -> Unit) {
+private fun JournalButton(onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = ButtonDefaults.buttonColors(containerColor = Rose.mid, contentColor = Ink),
         border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep)
-    ) { Text(label, fontWeight = FontWeight.Bold) }
+    ) { Text("See full program", fontWeight = FontWeight.Bold) }
 }
 
 @Composable

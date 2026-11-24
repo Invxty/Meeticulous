@@ -41,7 +41,7 @@ class OrganizersViewModel : ViewModel() {
             val me = auth.currentUser
             val creator = cid?.let {
                 val name = cname.ifBlank {
-                    if (it == me?.uid) me?.displayName.orEmpty().ifBlank { "You" } else "Event creator"
+                    if (it == me?.uid) me.displayName.orEmpty().ifBlank { "You" } else "Event creator"
                 }
                 OrganizerEntry(it, name, isCreator = true)
             }

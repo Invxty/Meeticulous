@@ -59,7 +59,6 @@ private val Title = JournalPalette.Title
 private val Cream = JournalPalette.Cream
 private val CardFill = JournalPalette.Card
 private val Rose = JournalPalette.Rose
-private val Mauve = JournalPalette.Mauve
 
 /** An activity together with the event it belongs to. */
 private data class DashItem(val ui: UiActivity, val eventId: String)
@@ -150,7 +149,7 @@ fun OrganizerDashboardScreen(
             )
         }
 
-        error?.let { NoticeBanner(it, Rose, Icons.Default.Warning) }
+        error?.let { NoticeBanner(it, Rose, icon = Icons.Default.Warning) }
 
         EventsHandledCard(count = owned.size)
 

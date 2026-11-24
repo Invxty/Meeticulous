@@ -96,7 +96,7 @@ class EventProgramViewModel : ViewModel() {
         val original = existing?.let { it.startTime?.toDate()?.time to it.endTime?.toDate()?.time }
         ScheduleRules.validate(draft.startMillis, draft.endMillis, original)?.let { return onResult(it) }
 
-        val fields = mutableMapOf<String, Any>(
+        val fields = mutableMapOf(
             "title" to draft.title.trim(),
             "description" to draft.description.trim(),
             "venue" to draft.venue.trim(),

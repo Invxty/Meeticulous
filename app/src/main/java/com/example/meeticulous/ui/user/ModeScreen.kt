@@ -1,5 +1,6 @@
 package com.example.meeticulous.ui.user
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,12 +34,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +57,7 @@ import com.example.meeticulous.viewmodel.JoinViewModel
 import com.example.meeticulous.viewmodel.JoinedEvent
 import java.text.SimpleDateFormat
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
@@ -70,6 +73,7 @@ private val Selected = JournalPalette.Rose.fill // blush tint
  * Opened from the events button in the top bar. Join an event with its code.
  * The other parameters are kept so existing callers still compile; they are unused for now.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun EventsScreen(
     joined: List<JoinedEvent>,
@@ -92,7 +96,7 @@ fun EventsScreen(
         // ── Join with a code ───────────────────────────────────────────
         item {
             Column {
-                SectionTitle("Join an event")
+                SectionTitle()
                 Spacer(Modifier.height(2.dp))
                 Text("Enter the code your organizer gave you.", color = InkSoft)
                 Spacer(Modifier.height(12.dp))
@@ -164,6 +168,7 @@ fun EventPickerScreen(
     }
 }
 
+@Suppress("unused")
 @Composable
 fun PlaceholderScreen(text: String) {
     Box(
@@ -179,7 +184,8 @@ fun EventCodeCard(vm: EventCodeViewModel = viewModel()) {
     val code by vm.code.collectAsState()
     val busy by vm.busy.collectAsState()
     val error by vm.error.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val current = code
 
     SimpleCard(onClick = null) {
@@ -213,7 +219,7 @@ fun EventCodeCard(vm: EventCodeViewModel = viewModel()) {
                 }
                 if (current != null) {
                     OutlinedButton(
-                        onClick = { clipboard.setText(AnnotatedString(current)) },
+                        onClick = { scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Event code", current).toClipEntry()) } },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Title),
                         border = BorderStroke(1.dp, Title)
                     ) { Text("Copy", fontWeight = FontWeight.Bold) }
@@ -224,12 +230,14 @@ fun EventCodeCard(vm: EventCodeViewModel = viewModel()) {
 }
 
 /** Admin event code: same layout and behaviour as [EventCodeCard], backed by [AdminCodeViewModel]. */
+@Suppress("unused")
 @Composable
 fun AdminCodeCard(vm: AdminCodeViewModel = viewModel()) {
     val code by vm.code.collectAsState()
     val busy by vm.busy.collectAsState()
     val error by vm.error.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val current = code
 
     SimpleCard(onClick = null) {
@@ -262,7 +270,7 @@ fun AdminCodeCard(vm: AdminCodeViewModel = viewModel()) {
                 }
                 if (current != null) {
                     OutlinedButton(
-                        onClick = { clipboard.setText(AnnotatedString(current)) },
+                        onClick = { scope.launch { clipboard.setClipEntry(ClipData.newPlainText("Admin code", current).toClipEntry()) } },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Title),
                         border = BorderStroke(1.dp, Title)
                     ) { Text("Copy", fontWeight = FontWeight.Bold) }
@@ -281,9 +289,9 @@ fun OrganizerHomeScreen() {
 // ── Small shared pieces for this file ────────────────────────────────────────
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle() {
     Text(
-        text,
+        "Join an event",
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.ExtraBold,
         color = Title

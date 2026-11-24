@@ -23,9 +23,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.FloatingActionButton
@@ -75,6 +75,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
@@ -109,16 +110,16 @@ fun OrganizerProgramScreen(
     // Refresh Upcoming / Ongoing / Completed twice a minute (same as the attendee screen).
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
-            delay(30_000)
+            delay(30_000.milliseconds)
             value = System.currentTimeMillis()
         }
     }
 
     // UI state lives here so it survives switching tabs.
-    var tab by rememberSaveable { mutableStateOf(0) } // 0 = Full Program, 1 = My Events
-    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf<Set<Long>>(emptySet()) }
-    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf<Set<ProgramStatus>>(emptySet()) }
-    var eventFilter by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf<Set<String>>(emptySet()) }
+    var tab by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) } // 0 = Full Program, 1 = My Events
+    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
+    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
+    var eventFilter by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet()) }
     var earliestFirst by rememberSaveable { mutableStateOf(true) }
 
     // Ids are prefixed with the event id so two events can never collide in the merged list.
@@ -228,7 +229,7 @@ private fun FullProgramContent(
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
     Column(Modifier.fillMaxSize()) {
-        error?.let { NoticeBanner(it, Rose, Icons.Default.Warning) }
+        error?.let { NoticeBanner(it, Rose, icon = Icons.Default.Warning) }
 
         when {
             ownedCount == 0 -> JournalMessage(
@@ -361,7 +362,7 @@ private fun MyEventsContent(
                             color = Ink
                         )
                     }
-                    Icon(Icons.Default.KeyboardArrowRight, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp))
                 }
             }
         }

@@ -13,7 +13,7 @@ data class JoinedEvent(
     val eventId: String,
     val name: String,
     val venue: String,
-    val dateMillis: Long?
+    val dateMillis: Long?,
 )
 
 class EventListViewModel : ViewModel() {

@@ -83,8 +83,7 @@ private const val EVENTS = "Events"       // join / switch events / organizer en
 private const val CREATE = "Create"
 private const val MANAGE = "Manage"
 private const val ORGANIZER = "Organizer"
-// TEMPORARY: lets unverified emails into the app while testing. Set to false before the final version.
-private const val SKIP_EMAIL_VERIFICATION = true
+
 
 private fun titleFor(route: String?, organizer: Boolean) = when (route) {
     ALERTS -> if (organizer) "Announcements" else "Alerts"
@@ -406,7 +405,7 @@ fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
             LaunchedEffect(Unit) { SessionState.reset() }
             SignInScreen(vm)
         }
-        !verified && !SKIP_EMAIL_VERIFICATION -> VerifyEmailScreen(vm)
+        !verified -> VerifyEmailScreen(vm)
         else -> SignedInFlow(uid = current.uid, onSignOut = { vm.signOut() })
     }
 }

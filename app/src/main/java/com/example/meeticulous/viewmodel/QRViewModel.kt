@@ -70,7 +70,7 @@ object CardCodec {
             "FN:${esc(full.ifBlank { p.username.ifBlank { "Meeticulous attendee" } })}"
         )
         if (p.username.isNotBlank()) lines += "NICKNAME:${esc(p.username)}"
-        Social.values().forEach { s -> s.url(p)?.let { lines += "URL;TYPE=${s.label}:$it" } }
+        Social.entries.forEach { s -> s.url(p)?.let { lines += "URL;TYPE=${s.label}:$it" } }
         lines += "X-MEETICULOUS-UID:${esc(uid)}"
         lines += "END:VCARD"
         return lines.joinToString("\r\n")
@@ -102,7 +102,7 @@ object CardCodec {
                 "X-MEETICULOUS-UID" -> uid = unesc(value).trim()
                 "URL" -> {
                     val type = head.drop(1).firstOrNull { it.startsWith("TYPE=", ignoreCase = true) }?.substringAfter('=')
-                    Social.values().firstOrNull { it.label.equals(type, ignoreCase = true) }?.let { urls[it] = value.trim() }
+                    Social.entries.firstOrNull { it.label.equals(type, ignoreCase = true) }?.let { urls[it] = value.trim() }
                 }
             }
         }
@@ -148,10 +148,9 @@ object CardCodec {
         val cur = StringBuilder()
         var i = 0
         while (i < s.length) {
-            val c = s[i]
-            when {
-                c == '\\' && i + 1 < s.length -> { cur.append(c).append(s[i + 1]); i += 2 }
-                c == sep -> { parts += cur.toString(); cur.clear(); i++ }
+            when (val c = s[i]) {
+                '\\' if i + 1 < s.length -> { cur.append(c).append(s[i + 1]); i += 2 }
+                sep -> { parts += cur.toString(); cur.clear(); i++ }
                 else -> { cur.append(c); i++ }
             }
         }

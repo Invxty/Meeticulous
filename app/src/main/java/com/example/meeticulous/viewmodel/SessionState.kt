@@ -7,13 +7,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
+import androidx.core.content.edit
 
 object SessionState {
     // Which side of the app the user signed in to. false = attendee, true = organizer.
     // Set by the toggle on the sign-in screen; cleared on sign-out.
     private val _organizerMode = MutableStateFlow(false)
     val organizerMode: StateFlow<Boolean> = _organizerMode.asStateFlow()
-    fun setOrganizerMode(on: Boolean) { _organizerMode.value = on }
 
     private const val PREFS = "meeticulous_prefs"
     private const val KEY_ORGANIZER = "organizer_side"
@@ -36,7 +36,7 @@ object SessionState {
     fun switchOrganizerMode(context: Context, on: Boolean) {
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_ORGANIZER, on).apply()
+            .edit { putBoolean(KEY_ORGANIZER, on) }
         _organizerMode.value = on
     }
 

@@ -38,9 +38,9 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +79,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -90,6 +92,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -101,6 +104,11 @@ import com.example.meeticulous.ui.user.EditState
 import com.example.meeticulous.ui.user.JournalMessage
 import com.example.meeticulous.ui.user.ListKind
 import com.example.meeticulous.ui.user.NoticeBanner
+import com.example.meeticulous.ui.user.FilterStrip
+import com.example.meeticulous.ui.user.LongSetSaver
+import com.example.meeticulous.ui.user.ProgramStatus
+import com.example.meeticulous.ui.user.StatusSetSaver
+import com.example.meeticulous.ui.user.dayStartOf
 import com.example.meeticulous.ui.user.announcementTitle
 import com.example.meeticulous.ui.user.continueList
 import com.example.meeticulous.ui.user.cycleList
@@ -110,6 +118,7 @@ import com.example.meeticulous.ui.user.listKindAt
 import com.example.meeticulous.ui.user.toggleBold
 import com.example.meeticulous.viewmodel.OrganizerAnnouncementViewModel
 import com.example.meeticulous.viewmodel.OrganizerAnnouncementViewModel.Companion.MAX_MESSAGE
+import com.example.meeticulous.viewmodel.SentAnnouncement
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -120,6 +129,8 @@ private val Title = JournalPalette.Title
 private val Cream = JournalPalette.Cream
 private val CardFill = JournalPalette.Card
 private val Rose = JournalPalette.Rose
+
+private val AnnouncementStringSetSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
 
 /**
  * Organizer version of the bell screen.
@@ -147,6 +158,10 @@ fun OrganizerAnnouncementsScreen(
     var selecting by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmingDelete by remember { mutableStateOf(false) }
+    var eventFilter by rememberSaveable(stateSaver = AnnouncementStringSetSaver) { mutableStateOf(emptySet()) }
+    var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
+    var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
+    var earliestFirst by rememberSaveable { mutableStateOf(true) }
 
     val activities by vm.activities.collectAsState()
     val busy by vm.busy.collectAsState()
@@ -187,6 +202,40 @@ fun OrganizerAnnouncementsScreen(
     val eventName = event?.name?.ifBlank { "Untitled event" }
     val timeFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
     val postedFormat = remember { SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.getDefault()) }
+    val chipDayFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
+    val eventOptions = remember(owned) {
+        owned.sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+            .map { it.id to it.name.ifBlank { "Untitled event" } }
+    }
+    LaunchedEffect(ownedIds) { eventFilter = eventFilter.filter { it in ownedIds }.toSet() }
+    val days = remember(sent) {
+        sent.mapNotNull { it.announcement.timestamp?.toDate()?.time?.let(::dayStartOf) }.distinct().sorted()
+    }
+    LaunchedEffect(days) { dayFilter = dayFilter.filter { it in days }.toSet() }
+    val today = dayStartOf(System.currentTimeMillis())
+    val eventStatuses = remember(owned, today) {
+        owned.associate { event ->
+            val eventDay = event.date?.toDate()?.time?.let(::dayStartOf)
+            event.id to when {
+                eventDay == null || eventDay > today -> ProgramStatus.UPCOMING
+                eventDay == today -> ProgramStatus.ONGOING
+                else -> ProgramStatus.COMPLETED
+            }
+        }
+    }
+    val visibleSent = remember(sent, eventFilter, dayFilter, statusFilter, eventStatuses, earliestFirst) {
+        val filtered = sent.filter { item ->
+            (eventFilter.isEmpty() || item.eventId in eventFilter) &&
+                (dayFilter.isEmpty() || item.announcement.timestamp?.toDate()?.time?.let(::dayStartOf) in dayFilter) &&
+                (statusFilter.isEmpty() || eventStatuses[item.eventId] in statusFilter)
+        }
+        val byTime = compareBy<SentAnnouncement> { it.announcement.timestamp?.toDate()?.time ?: Long.MAX_VALUE }
+        if (earliestFirst) filtered.sortedWith(byTime) else filtered.sortedWith(byTime.reversed())
+    }
+    LaunchedEffect(visibleSent) {
+        val visibleIds = visibleSent.map { it.announcement.id }.toSet()
+        selectedIds = selectedIds.intersect(visibleIds)
+    }
     val canPost = event != null && message.replace("*", "").isNotBlank() && !busy
 
     val listState = rememberLazyListState()
@@ -218,7 +267,7 @@ fun OrganizerAnnouncementsScreen(
                 }
             }
 
-            sentError?.let { msg -> item(key = "error") { NoticeBanner(msg, Rose, Icons.Default.Warning) } }
+            sentError?.let { msg -> item(key = "error") { NoticeBanner(msg, Rose, icon = Icons.Default.Warning) } }
 
             if (owned.isNotEmpty()) {
                 if (sent.isEmpty() && sentError == null) {
@@ -264,7 +313,42 @@ fun OrganizerAnnouncementsScreen(
                 }
             }
 
-            items(sent, key = { it.announcement.id }) { s ->
+            if (sent.isNotEmpty()) {
+                item(key = "filters") {
+                    AnnouncementFilterBar(
+                        eventOptions = eventOptions,
+                        selectedEvents = eventFilter,
+                        onToggleEvent = { id -> eventFilter = if (id in eventFilter) eventFilter - id else eventFilter + id },
+                        onAllEvents = { eventFilter = emptySet() },
+                        days = days,
+                        selectedDays = dayFilter,
+                        onDays = { dayFilter = it },
+                        statuses = statusFilter,
+                        onStatuses = { statusFilter = it },
+                        dayFormat = chipDayFormat,
+                        visibleCount = visibleSent.size,
+                        earliestFirst = earliestFirst,
+                        onSortChange = { earliestFirst = it }
+                    )
+                }
+                if (visibleSent.isEmpty()) {
+                    item(key = "no-filter-results") {
+                        JournalMessage(
+                            mark = "🔍",
+                            title = "Nothing matches these filters",
+                            body = "Try a different event or date.",
+                            actionLabel = "Clear filters",
+                            onAction = {
+                                eventFilter = emptySet()
+                                dayFilter = emptySet()
+                                statusFilter = emptySet()
+                            }
+                        )
+                    }
+                }
+            }
+
+            items(visibleSent, key = { it.announcement.id }) { s ->
                 val a = s.announcement
                 val checked = a.id in selectedIds
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -550,6 +634,133 @@ fun OrganizerAnnouncementsScreen(
                 ) { Text(if (busy) "Deleting…" else "Delete", fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { confirmingDelete = false }, enabled = !busy) { Text("Cancel", color = InkSoft) } }
+        )
+    }
+}
+
+@Composable
+private fun AnnouncementFilterBar(
+    eventOptions: List<Pair<String, String>>,
+    selectedEvents: Set<String>,
+    onToggleEvent: (String) -> Unit,
+    onAllEvents: () -> Unit,
+    days: List<Long>,
+    selectedDays: Set<Long>,
+    onDays: (Set<Long>) -> Unit,
+    statuses: Set<ProgramStatus>,
+    onStatuses: (Set<ProgramStatus>) -> Unit,
+    dayFormat: SimpleDateFormat,
+    visibleCount: Int,
+    earliestFirst: Boolean,
+    onSortChange: (Boolean) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompactAnnouncementFilterStrip(
+            days = days,
+            selectedDays = selectedDays,
+            onDays = onDays,
+            statuses = statuses,
+            onStatuses = onStatuses,
+            selectedEvents = selectedEvents,
+            onToggleEvent = onToggleEvent,
+            onShowAllEvents = onAllEvents,
+            dayFormat = dayFormat,
+            eventOptions = eventOptions
+        )
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (visibleCount == 1) "1 announcement" else "$visibleCount announcements",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = InkSoft,
+                maxLines = 1
+            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CardFill)
+                    .border(1.dp, JournalPalette.Plum.deep.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+            ) {
+                AnnouncementSortSegment("Earliest", earliestFirst) { onSortChange(true) }
+                AnnouncementSortSegment("Latest", !earliestFirst) { onSortChange(false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactAnnouncementFilterStrip(
+    days: List<Long>,
+    selectedDays: Set<Long>,
+    onDays: (Set<Long>) -> Unit,
+    statuses: Set<ProgramStatus>,
+    onStatuses: (Set<ProgramStatus>) -> Unit,
+    selectedEvents: Set<String>,
+    onToggleEvent: (String) -> Unit,
+    onShowAllEvents: () -> Unit,
+    dayFormat: SimpleDateFormat,
+    eventOptions: List<Pair<String, String>>
+) {
+    val density = LocalDensity.current
+    val leftInset = with(density) { 30.dp.roundToPx() }
+    val rightInset = with(density) { 15.dp.roundToPx() }
+    val stripTopInset = with(density) { 12.dp.roundToPx() }
+
+    Layout(
+        content = {
+            FilterStrip(
+                days = days,
+                selectedDays = selectedDays,
+                onDays = onDays,
+                statuses = statuses,
+                onStatuses = onStatuses,
+                shownEventIds = selectedEvents,
+                onToggleEvent = onToggleEvent,
+                onShowAllEvents = onShowAllEvents,
+                dayFormat = dayFormat,
+                eventOptions = eventOptions
+            )
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val expandedWidth = constraints.maxWidth + leftInset + rightInset
+        val strip = measurables.single().measure(Constraints.fixedWidth(expandedWidth))
+        val height = (strip.height - stripTopInset).coerceAtLeast(0)
+
+        layout(constraints.maxWidth, height) {
+            strip.placeRelative(x = -leftInset, y = -stripTopInset)
+        }
+    }
+}
+
+@Composable
+private fun AnnouncementSortSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .background(if (selected) Rose.mid else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            if (label == "Earliest") Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = Ink,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = Ink,
+            maxLines = 1
         )
     }
 }
