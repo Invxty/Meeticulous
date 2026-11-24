@@ -145,9 +145,9 @@ class ProfileViewModel : ViewModel() {
     }
 
     private fun friendly(e: Exception): String = when (e) {
+        is FirebaseAuthWeakPasswordException -> "Choose a stronger password (at least 6 characters)."
         is FirebaseAuthInvalidCredentialsException -> "Your current password is incorrect."
         is FirebaseAuthUserCollisionException -> "That email is already used by another account."
-        is FirebaseAuthWeakPasswordException -> "Choose a stronger password (at least 6 characters)."
         is FirebaseNetworkException -> "No connection. Check your internet and try again."
         else -> e.localizedMessage ?: "Something went wrong. Try again."
     }

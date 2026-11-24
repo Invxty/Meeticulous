@@ -7,7 +7,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,13 +15,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 data class AlertItem(val announcement: EventAnnouncement, val isRead: Boolean)
 
 private data class AlertState(val read: Boolean, val deleted: Boolean)
 
 /**
- * Announcements are shared by every participant, so "read" and "delete" are stored per user at
+ * Announcements from ALL shown events are merged. "Read" and "delete" are stored per user at
  * users/{uid}/alertState/{announcementId} = { read, deleted }. Deleting only hides an alert for
  * this user; the organizers' announcement document is never touched.
  */
@@ -30,26 +30,22 @@ class AlertsViewModel : ViewModel() {
     private val db = FirebaseFirestore.getInstance()
     private val auth = FirebaseAuth.getInstance()
 
-    // All announcements from the organizers (unchanged from the original).
     private val _announcements = MutableStateFlow<List<EventAnnouncement>>(emptyList())
     val announcements: StateFlow<List<EventAnnouncement>> = _announcements
 
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _error = MutableStateFlow<String?>(null)      // announcements listener
+    private val _error = MutableStateFlow<String?>(null)      // announcements listeners
     private val stateError = MutableStateFlow<String?>(null)  // read/deleted-flags listener
     private val writeError = MutableStateFlow<String?>(null)
 
-    /** Load error from either listener, or a rejected read/delete change. */
     val error: StateFlow<String?> =
         combine(_error, stateError, writeError) { a, s, w -> a ?: s ?: w }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    // Per-user read / deleted flags.
     private val states = MutableStateFlow<Map<String, AlertState>>(emptyMap())
 
-    /** Announcements this user has not deleted, newest first, with their read flag. */
     val alerts: StateFlow<List<AlertItem>> =
         combine(_announcements, states) { list, st ->
             list.filter { st[it.id]?.deleted != true }
@@ -60,26 +56,19 @@ class AlertsViewModel : ViewModel() {
         alerts.map { list -> list.count { !it.isRead } }
             .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-    private var listener: ListenerRegistration? = null
+    // One announcements listener per event (plain whereEqualTo, which the rules accept).
+    private val listeners = mutableListOf<ListenerRegistration>()
+    private val byEvent = mutableMapOf<String, List<EventAnnouncement>>()
+    private val errors = mutableMapOf<String, String>()
+    private val loaded = mutableSetOf<String>()
     private var stateListener: ListenerRegistration? = null
 
     private fun stateCollection(): CollectionReference? =
         auth.currentUser?.uid?.let { db.collection("users").document(it).collection("alertState") }
 
     init {
-        listener = db
-            .collection("announcements")
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .addSnapshotListener { snapshot, e ->
-                _isLoading.value = false
-                if (e != null) {
-                    _error.value = e.localizedMessage
-                    return@addSnapshotListener
-                }
-                _error.value = null
-                _announcements.value =
-                    snapshot?.toObjects(EventAnnouncement::class.java) ?: emptyList()
-            }
+        // Rebuild the listeners whenever the set of shown events changes.
+        viewModelScope.launch { SessionState.targetEventIds.collect { attachAnnouncements(it) } }
 
         stateListener = stateCollection()?.addSnapshotListener { snap, e ->
             if (e != null) {
@@ -93,6 +82,34 @@ class AlertsViewModel : ViewModel() {
                     deleted = it.getBoolean("deleted") == true
                 )
             } ?: emptyMap()
+        }
+    }
+
+    private fun attachAnnouncements(ids: List<String>) {
+        listeners.forEach { it.remove() }
+        listeners.clear()
+        byEvent.clear(); errors.clear(); loaded.clear()
+        _announcements.value = emptyList()
+        _error.value = null
+        _isLoading.value = ids.isNotEmpty()
+
+        ids.forEach { id ->
+            listeners += db.collection("announcements")
+                .whereEqualTo("eventId", id)
+                .addSnapshotListener { snapshot, e ->
+                    loaded += id
+                    _isLoading.value = loaded.size < ids.size
+                    if (e != null) {
+                        errors[id] = e.localizedMessage ?: "Could not load alerts."
+                    } else {
+                        errors.remove(id)
+                        byEvent[id] = snapshot?.toObjects(EventAnnouncement::class.java) ?: emptyList()
+                    }
+                    _error.value = errors.values.firstOrNull()
+                    // Newest first across all events, sorted in the app (no index needed).
+                    _announcements.value = byEvent.values.flatten()
+                        .sortedByDescending { it.timestamp?.toDate()?.time ?: 0L }
+                }
         }
     }
 
@@ -117,7 +134,7 @@ class AlertsViewModel : ViewModel() {
         setState(alerts.value.map { it.announcement.id }, mapOf("read" to true, "deleted" to true))
 
     override fun onCleared() {
-        listener?.remove()
+        listeners.forEach { it.remove() }
         stateListener?.remove()
     }
 }

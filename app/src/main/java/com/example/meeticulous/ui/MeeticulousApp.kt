@@ -1,63 +1,144 @@
 package com.example.meeticulous.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
+import com.example.meeticulous.ui.organizer.OrganizerAnnouncementsScreen
+import com.example.meeticulous.ui.organizer.OrganizerDashboardScreen
+import com.example.meeticulous.ui.organizer.OrganizerEventsScreen
+import com.example.meeticulous.ui.organizer.OrganizerProfileScreen
+import com.example.meeticulous.ui.organizer.OrganizerProgramScreen
+import com.example.meeticulous.ui.organizer.CreateEventScreen
+import com.example.meeticulous.ui.theme.BlushPetal
 import com.example.meeticulous.ui.theme.JournalPalette
+import com.example.meeticulous.ui.theme.MidnightLagoon
+import com.example.meeticulous.ui.theme.MistySky
+import com.example.meeticulous.ui.theme.VanillaCream
 import com.example.meeticulous.ui.user.AlertsScreen
 import com.example.meeticulous.ui.user.DashboardScreen
+import com.example.meeticulous.ui.user.EventPickerScreen
+import com.example.meeticulous.ui.user.EventsScreen
+import com.example.meeticulous.ui.user.OrganizerHomeScreen
 import com.example.meeticulous.ui.user.ProfileScreen
 import com.example.meeticulous.ui.user.ProgramScreen
 import com.example.meeticulous.ui.user.QRScreen
 import com.example.meeticulous.viewmodel.AlertsViewModel
 import com.example.meeticulous.viewmodel.AuthViewModel
+import com.example.meeticulous.viewmodel.EventListViewModel
+import com.example.meeticulous.viewmodel.SessionState
+import com.google.firebase.auth.FirebaseAuth
 
-// Alerts is no longer a bottom tab: it opens from the bell in the top bar.
-private val tabs = listOf("Home", "Program", "Connect", "Profile")
+
+// Bottom tabs. Alerts and the event screens are NOT tabs: they open from the top bar buttons.
+// Organizers get the same shell with fewer tabs (no Connect).
+private val attendeeTabs = listOf("Home", "Program", "Connect", "Profile")
+private val organizerTabs = listOf("Home", "Program", "Profile")
+
+// Icon for each bottom tab.
+private val tabIcons: Map<String, ImageVector> = mapOf(
+    "Home" to Icons.Filled.Home,
+    "Program" to Icons.Filled.CalendarMonth,
+    "Connect" to Icons.Filled.QrCode2,
+    "Profile" to Icons.Filled.Person
+)
+
 private const val ALERTS = "Alerts"
+private const val EVENTS = "Events"       // join / switch events / organizer entry points
+private const val CREATE = "Create"
+private const val MANAGE = "Manage"
+private const val ORGANIZER = "Organizer"
+
+
+private fun titleFor(route: String?, organizer: Boolean) = when (route) {
+    ALERTS -> if (organizer) "Announcements" else "Alerts"
+    EVENTS -> "Events"
+    CREATE -> "Create event"
+    MANAGE -> "Your events"
+    ORGANIZER -> "Manage event"
+    else -> ""
+}
 
 @Composable
-fun MeeticulousApp(onSignOut: () -> Unit) {
+fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    val alertsVm: AlertsViewModel = viewModel()
+    val context = LocalContext.current
+
+    // Which side of the app is showing: the pending sign-in choice, else the saved one.
+    val pending by SessionState.pendingOrganizer.collectAsState()
+    val saved by SessionState.organizerMode.collectAsState()
+    val organizerSide = pending ?: saved
+    val tabs = if (organizerSide) organizerTabs else attendeeTabs
+
+    // Keyed by user id so a different account on the same phone gets fresh read/deleted state.
+    val alertsVm: AlertsViewModel = viewModel(key = FirebaseAuth.getInstance().currentUser?.uid)
     val unreadAlerts by alertsVm.unreadCount.collectAsState()
+
+    val joined by eventsVm.joined.collectAsState()
+    val owned by eventsVm.owned.collectAsState()
+    val selectedEventIds by SessionState.selectedEventIds.collectAsState()
+    val eventId = selectedEventIds.singleOrNull()
+    val joinedLoaded by SessionState.joinedLoaded.collectAsState()
+    val noEvents = joinedLoaded && joined.isEmpty()
+
+    fun goHome() {
+        navController.navigate("Home") {
+            popUpTo("Home")
+            launchSingleTop = true
+        }
+    }
+    fun openEvents() = navController.navigate(EVENTS) { launchSingleTop = true }
 
     Scaffold(
         topBar = {
             AppTopBar(
-                unread = unreadAlerts,
-                onAlerts = {
-                    navController.navigate(ALERTS) { launchSingleTop = true }
-                },
-                onBack = if (current == ALERTS) ({ navController.popBackStack() }) else null
+                title = titleFor(current, organizerSide),
+                unread = if (organizerSide) 0 else unreadAlerts,
+                organizer = organizerSide,
+                onEvents = { openEvents() },
+                onAlerts = { navController.navigate(ALERTS) { launchSingleTop = true } },
+                onBack = if (current != null && current !in tabs) ({ navController.popBackStack() }) else null
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = JournalPalette.Blush.soft) {
+            NavigationBar(containerColor = MidnightLagoon) {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = current == tab,
@@ -67,12 +148,14 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
                                 launchSingleTop = true
                             }
                         },
-                        icon = {},
+                        icon = { Icon(tabIcons.getValue(tab), contentDescription = tab) },
                         label = { Text(tab) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedTextColor = JournalPalette.Ink,
-                            unselectedTextColor = JournalPalette.InkSoft,
-                            indicatorColor = JournalPalette.Rose.mid
+                            selectedIconColor = MidnightLagoon,
+                            selectedTextColor = VanillaCream,
+                            unselectedIconColor = MistySky,
+                            unselectedTextColor = MistySky,
+                            indicatorColor = BlushPetal
                         )
                     )
                 }
@@ -80,80 +163,220 @@ fun MeeticulousApp(onSignOut: () -> Unit) {
         }
     ) { padding ->
         NavHost(navController, startDestination = "Home", modifier = Modifier.padding(padding)) {
-            tabs.forEach { tab ->
-                composable(tab) {
-                    when (tab) {
-                        "Profile" -> ProfileScreen(onSignOut = onSignOut)
-                        "Home" -> DashboardScreen(
-                            onOpenProgram = {
-                                navController.navigate("Program") {
-                                    popUpTo("Home")
-                                    launchSingleTop = true
-                                }
-                            }
-                        )
-                        "Program" -> ProgramScreen()
-                        "Connect" -> QRScreen()
-                        else -> Placeholder(tab)
+            composable("Home") {
+                if (organizerSide) OrganizerDashboardScreen(
+                    owned = owned,
+                    onCreate = { navController.navigate(CREATE) { launchSingleTop = true } },
+                    onAnnounce = { navController.navigate(ALERTS) { launchSingleTop = true } },
+                    onOpenEvent = { id ->
+                        SessionState.manageEvent(id)
+                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    }
+                )
+                else if (noEvents) NoEventPrompt(onOpenEvents = { openEvents() })
+                else DashboardScreen(
+                    onOpenProgram = {
+                        navController.navigate("Program") {
+                            popUpTo("Home")
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable("Program") {
+                // Organizer: its own screen (Full Program of owned events + My Events).
+                if (organizerSide) OrganizerProgramScreen(
+                    owned = owned,
+                    onOpenEvent = { id ->
+                        SessionState.manageEvent(id)
+                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    },
+                    onCreate = { navController.navigate(CREATE) { launchSingleTop = true } }
+                )
+                else if (joined.isEmpty()) NoEventPrompt(onOpenEvents = { openEvents() })
+                else ProgramScreen()
+            }
+            composable("Connect") { QRScreen() }
+            composable("Profile") {
+                Column(Modifier.fillMaxSize().background(JournalPalette.Cream)) {
+                    SideSwitchRow(organizer = organizerSide) {
+                        SessionState.switchOrganizerMode(context, !organizerSide)
+                        goHome() // the tabs change, so start from Home
+                    }
+                    Box(Modifier.weight(1f)) {
+                        if (organizerSide) OrganizerProfileScreen(onSignOut = onSignOut)
+                        else ProfileScreen(onSignOut = onSignOut)
                     }
                 }
             }
-            composable(ALERTS) { AlertsScreen(alertsVm) }
+
+            composable(ALERTS) {
+                if (organizerSide) OrganizerAnnouncementsScreen(owned = owned)
+                else AlertsScreen(alertsVm)
+            }
+
+            composable(EVENTS) {
+                if (organizerSide) OrganizerEventsScreen(
+                    onCreate = { navController.navigate(CREATE) { launchSingleTop = true } },
+                    onManage = { navController.navigate(MANAGE) { launchSingleTop = true } }
+                )
+                else EventsScreen(
+                    joined = joined,
+                    currentEventId = eventId,
+                    onOpenEvent = { id ->
+                        SessionState.selectEvent(id)
+                        goHome()
+                    },
+                    onShowAll = { SessionState.showAll(); goHome() },
+                    onJoined = { SessionState.showAll(); goHome() },
+
+                    )
+            }
+            composable(CREATE) {
+                CreateEventScreen(
+                    onCreated = { id ->
+                        SessionState.manageEvent(id) // the code card follows this event
+                        navController.navigate(ORGANIZER) {
+                            popUpTo(CREATE) { inclusive = true } // Back from there returns to Events
+                            launchSingleTop = true
+                        }
+                    }
+                )
+            }
+            composable(MANAGE) {
+                EventPickerScreen(
+                    events = owned,
+                    emptyText = "You haven't created any events yet.",
+                    onSelect = { id ->
+                        SessionState.manageEvent(id)
+                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    }
+                )
+            }
+            composable(ORGANIZER) { OrganizerHomeScreen() }
         }
     }
 }
 
-/** Slim themed top bar: brand on the left, alerts bell on the right (back arrow on the Alerts screen). */
+/** Shown on Home/Program when the user has not joined or opened an event yet. */
 @Composable
-private fun AppTopBar(unread: Int, onAlerts: () -> Unit, onBack: (() -> Unit)?) {
+private fun NoEventPrompt(onOpenEvents: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "No event yet",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = JournalPalette.Title
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Join an event with the code from your organizer to see its program and alerts.",
+            color = JournalPalette.InkSoft,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onOpenEvents) { Text("Join an event") }
+    }
+}
+
+/**
+ * Slim themed top bar. Tabs: brand on the left, events button + alerts bell on the right.
+ * Sub-screens (Alerts, Events, ...): back arrow and a centered title.
+ */
+@Composable
+private fun AppTopBar(
+    title: String,
+    unread: Int,
+    organizer: Boolean,
+    onEvents: () -> Unit,
+    onAlerts: () -> Unit,
+    onBack: (() -> Unit)?
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(JournalPalette.Plum.light)
+            .background(JournalPalette.Cream)
             .statusBarsPadding()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         if (onBack != null) {
-            BarButton(Icons.Default.ArrowBack, "Back", onBack)
-            Text("Alerts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = JournalPalette.Ink)
+            BarButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = JournalPalette.Title)
             Box(Modifier.size(48.dp)) // balances the back button so the title stays centered
         } else {
             Text(
                 "Meeticulous ✧",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
-                color = JournalPalette.Ink,
+                color = JournalPalette.Title,
                 modifier = Modifier.padding(start = 8.dp)
             )
-            Box {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 BarButton(
-                    Icons.Default.Notifications,
-                    if (unread > 0) "Open alerts, $unread unread" else "Open alerts",
-                    onAlerts
+                    Icons.Default.DateRange,
+                    if (organizer) "Events: create or manage" else "Events: join or switch",
+                    onEvents
                 )
-                if (unread > 0) {
-                    Text(
-                        if (unread > 9) "9+" else "$unread",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 2.dp)
-                            .clip(CircleShape)
-                            .background(JournalPalette.Accent)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                Box {
+                    BarButton(
+                        if (organizer) Icons.Filled.Campaign else Icons.Default.Notifications,
+                        when {
+                            organizer -> "Open announcements"
+                            unread > 0 -> "Open alerts, $unread unread"
+                            else -> "Open alerts"
+                        },
+                        onAlerts
                     )
+                    if (unread > 0) {
+                        Text(
+                            if (unread > 9) "9+" else "$unread",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 2.dp, end = 2.dp)
+                                .clip(CircleShape)
+                                .background(JournalPalette.Accent)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** Top of the Profile tab: shows which side is active and switches without signing out. */
 @Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun SideSwitchRow(organizer: Boolean, onSwitch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            "Viewing as ${if (organizer) "organizer" else "attendee"}",
+            color = JournalPalette.InkSoft,
+            style = MaterialTheme.typography.bodyMedium
+        )
+        OutlinedButton(
+            onClick = onSwitch,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = JournalPalette.Title),
+            border = BorderStroke(1.dp, JournalPalette.Title)
+        ) { Text("Switch to ${if (organizer) "attendee" else "organizer"}", fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
         Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = description, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -166,25 +389,43 @@ private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, des
                 .border(1.dp, JournalPalette.Rose.deep, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = description, tint = JournalPalette.Ink, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = description, tint = JournalPalette.Title, modifier = Modifier.size(20.dp))
         }
-    }
-}
-
-
-@Composable
-fun Placeholder(name: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(name)
     }
 }
 
 @Composable
 fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
     val user by vm.user.collectAsState()
-    if (user == null) {
-        SignInScreen(vm)
-    } else {
-        MeeticulousApp(onSignOut = { vm.signOut() })
+    val verified by vm.isEmailVerified.collectAsState()
+    val current = user
+
+    when {
+        current == null -> {
+            LaunchedEffect(Unit) { SessionState.reset() }
+            SignInScreen(vm)
+        }
+        !verified -> VerifyEmailScreen(vm)
+        else -> SignedInFlow(uid = current.uid, onSignOut = { vm.signOut() })
     }
+}
+
+/** Signed-in users go straight to the tabs; the organizer side is the same shell with its own content. */
+@Composable
+private fun SignedInFlow(
+    uid: String,
+    onSignOut: () -> Unit,
+    eventsVm: EventListViewModel = viewModel()
+) {
+    val context = LocalContext.current
+
+    DisposableEffect(uid) {
+        eventsVm.start()
+        onDispose { eventsVm.stop() }
+    }
+
+    // Applies the Attendee/Organizer choice made on the sign-in screen.
+    LaunchedEffect(uid) { SessionState.commitOrganizerMode(context) }
+
+    MeeticulousApp(eventsVm = eventsVm, onSignOut = onSignOut)
 }

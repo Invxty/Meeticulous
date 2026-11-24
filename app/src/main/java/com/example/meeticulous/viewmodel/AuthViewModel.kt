@@ -106,10 +106,17 @@ class AuthViewModel : ViewModel() {
             }
     }
 
-    fun signUp(name: String, email: String, password: String) {
+    fun signUp(firstName: String, lastName: String, email: String, password: String) {
         if (_loading.value) return
-        if (name.isBlank() || email.isBlank() || password.length < 6) {
-            _error.value = "Enter your name, email, and a password of at least 6 characters."
+
+        val first = firstName.trim()
+        val last = lastName.trim()
+        if (first.isBlank() || last.isBlank()) {
+            _error.value = "Enter your first and last name."
+            return
+        }
+        if (email.isBlank() || password.length < 6) {
+            _error.value = "Enter your email and a password of at least 6 characters."
             return
         }
         if (!isValidEmail(email)) {
@@ -120,6 +127,7 @@ class AuthViewModel : ViewModel() {
         _error.value = null
         _message.value = null
         signingUp = true
+        val fullName = "$first $last"
 
         auth.createUserWithEmailAndPassword(email.trim(), password)
             .addOnSuccessListener { result ->
@@ -129,11 +137,13 @@ class AuthViewModel : ViewModel() {
                     return@addOnSuccessListener
                 }
 
-                newUser.updateProfile(userProfileChangeRequest { displayName = name.trim() })
+                newUser.updateProfile(userProfileChangeRequest { displayName = fullName })
                     .addOnFailureListener { Log.w("Auth", "Could not set displayName", it) }
 
                 val profile = hashMapOf(
-                    "name" to name.trim(),
+                    "firstName" to first,
+                    "lastName" to last,
+                    "name" to fullName,
                     "email" to email.trim(),
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -147,9 +157,7 @@ class AuthViewModel : ViewModel() {
                         Log.e("Auth", "Profile write failed", e)
                         newUser.delete().addOnCompleteListener {
                             auth.signOut()
-                            finishSignUp(
-                                errorText = "We couldn't save your profile. Please try again."
-                            )
+                            finishSignUp(errorText = "We couldn't save your profile. Please try again.")
                         }
                     }
             }

@@ -1,66 +1,66 @@
 package com.example.meeticulous.viewmodel
 
 import androidx.lifecycle.ViewModel
-import com.example.meeticulous.data.EventAnnouncement
-import com.example.meeticulous.data.EventActivity
+import androidx.lifecycle.viewModelScope
 import com.example.meeticulous.data.EventInfo
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 class HomeViewModel : ViewModel() {
     private val db = FirebaseFirestore.getInstance()
 
-    private val _event = MutableStateFlow<EventInfo?>(null)
-    val event: StateFlow<EventInfo?> = _event
-
-    private val _activities = MutableStateFlow<List<EventActivity>>(emptyList())
-    val activities: StateFlow<List<EventActivity>> = _activities
-
-    private val _announcements = MutableStateFlow<List<EventAnnouncement>>(emptyList())
-    val announcements: StateFlow<List<EventAnnouncement>> = _announcements
+    private val _events = MutableStateFlow<List<EventInfo>>(emptyList())
+    val events: StateFlow<List<EventInfo>> = _events
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
     private val listeners = mutableListOf<ListenerRegistration>()
+    private val eventsById = mutableMapOf<String, EventInfo>()
+    private val errors = mutableMapOf<String, String>()
 
     init {
-        listeners += db.collection("events").limit(1)
-            .addSnapshotListener { snapshot, e ->
-                if (e != null) {
-                    _error.value = e.localizedMessage
-                    return@addSnapshotListener
-                }
-                _event.value = snapshot?.toObjects(EventInfo::class.java)?.firstOrNull()
-            }
+        viewModelScope.launch {
+            SessionState.targetEventIds.collect { attach(it) }
+        }
+    }
 
-        listeners += db.collection("activities").orderBy("startTime")
-            .addSnapshotListener { snapshot, e ->
-                if (e != null) {
-                    _error.value = e.localizedMessage
-                    return@addSnapshotListener
-                }
-                _activities.value =
-                    snapshot?.toObjects(EventActivity::class.java) ?: emptyList()
-            }
+    private fun attach(eventIds: List<String>) {
+        listeners.forEach { it.remove() }
+        listeners.clear()
+        eventsById.clear()
+        errors.clear()
+        publish()
 
-        listeners += db.collection("announcements")
-            .orderBy("timestamp", Query.Direction.DESCENDING)
-            .limit(3)
-            .addSnapshotListener { snapshot, e ->
-                if (e != null) {
-                    _error.value = e.localizedMessage
-                    return@addSnapshotListener
+        eventIds.forEach { eventId ->
+            listeners += db.collection("events").document(eventId)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        errors[eventId] = error.localizedMessage ?: "Could not load the event."
+                    } else {
+                        errors.remove(eventId)
+                        val event = snapshot?.toObject(EventInfo::class.java)
+                        if (event == null) {
+                            eventsById.remove(eventId)
+                        } else {
+                            eventsById[eventId] = event
+                        }
+                    }
+                    publish()
                 }
-                _announcements.value =
-                    snapshot?.toObjects(EventAnnouncement::class.java) ?: emptyList()
-            }
+        }
+    }
+
+    private fun publish() {
+        _events.value = eventsById.values.sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+        _error.value = errors.values.firstOrNull()
     }
 
     override fun onCleared() {
         listeners.forEach { it.remove() }
+        super.onCleared()
     }
 }
