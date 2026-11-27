@@ -371,7 +371,28 @@ private fun DateDialog(
                         title = null,
                         headline = null,
                         showModeToggle = false,
-                        colors = DatePickerDefaults.colors(containerColor = CardFill)
+                        colors = DatePickerDefaults.colors(
+                            containerColor = CardFill,
+                            titleContentColor = Ink,
+                            headlineContentColor = Ink,
+                            weekdayContentColor = InkSoft,
+                            subheadContentColor = Ink,
+                            yearContentColor = Ink,
+                            currentYearContentColor = Title,
+                            selectedYearContentColor = CardFill,
+                            selectedYearContainerColor = Title,
+                            dayContentColor = Ink,
+                            disabledDayContentColor = InkSoft.copy(alpha = 0.5f),
+                            selectedDayContentColor = CardFill,
+                            disabledSelectedDayContentColor = CardFill.copy(alpha = 0.65f),
+                            selectedDayContainerColor = Title,
+                            disabledSelectedDayContainerColor = Title.copy(alpha = 0.45f),
+                            todayContentColor = Title,
+                            todayDateBorderColor = Title,
+                            dayInSelectionRangeContentColor = Ink,
+                            dayInSelectionRangeContainerColor = Title.copy(alpha = 0.15f),
+                            dividerColor = Title.copy(alpha = 0.2f)
+                        )
                     )
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

@@ -37,13 +37,18 @@ object ScheduleRules {
         endMillis: Long?,
         original: Pair<Long?, Long?>?,
         nowMillis: Long = System.currentTimeMillis(),
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        eventDate: LocalDate? = null
     ): String? {
         if (startMillis == null) return "Choose a start date and time."
         if (endMillis == null) return "Choose an end date and time."
         if (endMillis <= startMillis) return "The end time must be later than the start time."
         if (original != null && original.first == startMillis && original.second == endMillis) return null
         val startDate = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
+        val endDate = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDate()
+        if (eventDate != null && (startDate != eventDate || endDate != eventDate)) {
+            return "Activities must be scheduled on the event date."
+        }
         if (startDate.isBefore(LocalDate.now(zone))) return "Past dates can't be used. Choose today or a later date."
         if (startMillis < nowMillis) return "That start time has already passed. Choose a later time."
         return null
@@ -60,6 +65,10 @@ class EventProgramViewModel : ViewModel() {
     /** Chronological: earliest start first, activities without a start time last. */
     val activities: StateFlow<List<EventActivity>> = _activities.asStateFlow()
 
+    private val _eventDate = MutableStateFlow<LocalDate?>(null)
+    val eventDate: StateFlow<LocalDate?> = _eventDate.asStateFlow()
+    private var eventListener: ListenerRegistration? = null
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -70,8 +79,19 @@ class EventProgramViewModel : ViewModel() {
         if (eventId == attachedId) return
         attachedId = eventId
         listener?.remove()
+        eventListener?.remove()
         _activities.value = emptyList()
+        _eventDate.value = null
         _error.value = null
+        eventListener = db.collection("events").document(eventId)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    _error.value = e.localizedMessage ?: "Could not load the event date."
+                    return@addSnapshotListener
+                }
+                _eventDate.value = snap?.getTimestamp("date")?.toDate()?.toInstant()
+                    ?.atZone(ZoneId.systemDefault())?.toLocalDate()
+            }
         listener = db.collection("activities")
             .whereEqualTo("eventId", eventId)
             .addSnapshotListener { snap, e ->
@@ -94,7 +114,9 @@ class EventProgramViewModel : ViewModel() {
         if (_busy.value) return
         if (draft.title.isBlank()) return onResult("Add a title for this activity.")
         val original = existing?.let { it.startTime?.toDate()?.time to it.endTime?.toDate()?.time }
-        ScheduleRules.validate(draft.startMillis, draft.endMillis, original)?.let { return onResult(it) }
+        val eventDay = _eventDate.value
+            ?: return onResult("Wait for the event date to load, then try again.")
+        ScheduleRules.validate(draft.startMillis, draft.endMillis, original, eventDate = eventDay)?.let { return onResult(it) }
 
         val fields = mutableMapOf(
             "title" to draft.title.trim(),
@@ -153,6 +175,7 @@ class EventProgramViewModel : ViewModel() {
 
     override fun onCleared() {
         listener?.remove()
+        eventListener?.remove()
         super.onCleared()
     }
 }

@@ -113,6 +113,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
 
     val joined by eventsVm.joined.collectAsState()
     val owned by eventsVm.owned.collectAsState()
+    val collaborated by eventsVm.collaborated.collectAsState()
     val selectedEventIds by SessionState.selectedEventIds.collectAsState()
     val eventId = selectedEventIds.singleOrNull()
     val joinedLoaded by SessionState.joinedLoaded.collectAsState()
@@ -218,7 +219,11 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             composable(EVENTS) {
                 if (organizerSide) OrganizerEventsScreen(
                     onCreate = { navController.navigate(CREATE) { launchSingleTop = true } },
-                    onManage = { navController.navigate(MANAGE) { launchSingleTop = true } }
+                    onManage = { navController.navigate(MANAGE) { launchSingleTop = true } },
+                    onJoinedAsOrganizer = { id ->
+                        SessionState.manageEvent(id)
+                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    }
                 )
                 else EventsScreen(
                     joined = joined,
@@ -246,8 +251,13 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             composable(MANAGE) {
                 EventPickerScreen(
                     events = owned,
-                    emptyText = "You haven't created any events yet.",
+                    collaboratedEvents = collaborated,
+                    emptyText = "You haven't created or joined any events yet.",
                     onSelect = { id ->
+                        SessionState.manageEvent(id)
+                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    },
+                    onSelectCollaborated = { id ->
                         SessionState.manageEvent(id)
                         navController.navigate(ORGANIZER) { launchSingleTop = true }
                     }
@@ -311,7 +321,7 @@ private fun AppTopBar(
             Box(Modifier.size(48.dp)) // balances the back button so the title stays centered
         } else {
             Text(
-                "Meeticulous ✧",
+                "Meeticulous",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = JournalPalette.Title,

@@ -106,7 +106,7 @@ class AuthViewModel : ViewModel() {
             }
     }
 
-    fun signUp(firstName: String, lastName: String, email: String, password: String) {
+    fun signUp(firstName: String, lastName: String, email: String, password: String, confirmPassword: String) {
         if (_loading.value) return
 
         val first = firstName.trim()
@@ -117,6 +117,10 @@ class AuthViewModel : ViewModel() {
         }
         if (email.isBlank() || password.length < 6) {
             _error.value = "Enter your email and a password of at least 6 characters."
+            return
+        }
+        if (password != confirmPassword) {
+            _error.value = "Passwords don't match."
             return
         }
         if (!isValidEmail(email)) {

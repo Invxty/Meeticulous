@@ -8,6 +8,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.meeticulous.ui.theme.JournalPalette
@@ -48,6 +52,9 @@ fun SignInScreen(vm: AuthViewModel) {
     var lastName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
 
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
@@ -180,12 +187,44 @@ fun SignInScreen(vm: AuthViewModel) {
                     onValueChange = { password = it },
                     label = { Text("Password") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                contentDescription = if (showPassword) "Hide password" else "Show password",
+                                tint = Title
+                            )
+                        }
+                    },
                     colors = fieldColors(),
                     shape = fieldShape,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (isSignUp) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = { confirmPassword = it; vm.clearError() },
+                        label = { Text("Confirm password") },
+                        singleLine = true,
+                        visualTransformation = if (showConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        trailingIcon = {
+                            IconButton(onClick = { showConfirmPassword = !showConfirmPassword }) {
+                                Icon(
+                                    imageVector = if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showConfirmPassword) "Hide password" else "Show password",
+                                    tint = Title
+                                )
+                            }
+                        },
+                        colors = fieldColors(),
+                        shape = fieldShape,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 error?.let {
                     Spacer(Modifier.height(12.dp))
@@ -201,11 +240,11 @@ fun SignInScreen(vm: AuthViewModel) {
                     }
                 }
 
-                Spacer(Modifier.height(0.dp))
+                Spacer(Modifier.height(if (isSignUp) 12.dp else 0.dp))
                 Button(
                     onClick = {
                         SessionState.chooseOrganizerMode(asOrganizer)// remember which side was chosen
-                        if (isSignUp) vm.signUp(firstName, lastName, email, password)
+                        if (isSignUp) vm.signUp(firstName, lastName, email, password, confirmPassword)
                         else vm.signIn(email, password)
                     },
                     enabled = !loading,
@@ -226,6 +265,9 @@ fun SignInScreen(vm: AuthViewModel) {
 
                 TextButton(onClick = {
                     isSignUp = !isSignUp
+                    confirmPassword = ""
+                    showPassword = false
+                    showConfirmPassword = false
                     vm.clearError()
                     vm.clearMessage()
                 }) {

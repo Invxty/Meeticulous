@@ -106,7 +106,10 @@ class OrganizersViewModel : ViewModel() {
         if (uid == creatorId.value) return onDone("The creator can't be removed.")
         if (_busy.value) return
         _busy.value = true
-        db.collection("events").document(eventId).collection("admins").document(uid).delete()
+        val batch = db.batch()
+        batch.delete(db.collection("events").document(eventId).collection("admins").document(uid))
+        batch.delete(db.collection("users").document(uid).collection("joinedEvents").document("collaborator_$eventId"))
+        batch.commit()
             .addOnSuccessListener { _busy.value = false; onDone(null) }
             .addOnFailureListener {
                 _busy.value = false

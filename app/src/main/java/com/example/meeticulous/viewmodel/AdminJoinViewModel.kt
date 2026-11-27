@@ -62,7 +62,31 @@ class AdminJoinViewModel : ViewModel() {
 
                     db.collection("events").document(eventId).collection("admins").document(uid)
                         .set(mapOf("name" to name, "code" to code, "joinedAt" to FieldValue.serverTimestamp()))
-                        .addOnSuccessListener { _loading.value = false; onJoined(eventId) }
+                        .addOnSuccessListener {
+                            db.collection("events").document(eventId).get()
+                                .addOnSuccessListener { event ->
+                                    val listEntry = mapOf(
+                                        "name" to event.getString("name").orEmpty(),
+                                        "venue" to event.getString("venue").orEmpty(),
+                                        "date" to event.getTimestamp("date"),
+                                        "joinedAt" to FieldValue.serverTimestamp()
+                                    )
+                                    // joinedEvents is the existing per-user list path permitted by Firestore rules.
+                                    db.collection("users").document(uid)
+                                        .collection("joinedEvents").document("collaborator_$eventId")
+                                        .set(listEntry + mapOf("eventId" to eventId, "isCollaborator" to true))
+                                        .addOnSuccessListener {
+                                            _loading.value = false
+                                            onJoined(eventId)
+                                        }
+                                        .addOnFailureListener {
+                                            fail("Joined, but couldn't save the event to your collaborator list. Enter the code again.")
+                                        }
+                                }
+                                .addOnFailureListener {
+                                    fail("Joined, but couldn't load the event. Enter the code again.")
+                                }
+                        }
                         .addOnFailureListener { fail("Couldn't join as an organizer. Check your connection and try again.") }
                 }
             }

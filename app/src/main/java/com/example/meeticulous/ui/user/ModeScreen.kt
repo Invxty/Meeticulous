@@ -137,17 +137,19 @@ fun EventsScreen(
     }
 }
 
-/** Events the user owns (Manage). */
+/** Events the organizer owns and events joined as a collaborator. */
 @Composable
 fun EventPickerScreen(
     events: List<EventInfo>,
+    collaboratedEvents: List<EventInfo>,
     emptyText: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onSelectCollaborated: (String) -> Unit
 ) {
     val format = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
 
     Box(Modifier.fillMaxSize().background(Cream)) {
-        if (events.isEmpty()) {
+        if (events.isEmpty() && collaboratedEvents.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(emptyText, color = InkSoft, textAlign = TextAlign.Center)
             }
@@ -156,11 +158,33 @@ fun EventPickerScreen(
                 contentPadding = PaddingValues(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(events, key = { it.id }) { e ->
-                    SimpleCard(onClick = { onSelect(e.id) }) {
-                        Text(e.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
-                        e.date?.toDate()?.let { Text(format.format(it), color = InkSoft) }
-                        if (e.venue.isNotBlank()) Text(e.venue, color = InkSoft)
+                item(key = "owned-heading") {
+                    Text("Events you own", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Title)
+                }
+                if (events.isEmpty()) {
+                    item(key = "owned-empty") { Text("You haven't created any events yet.", color = InkSoft) }
+                } else {
+                    items(events, key = { "owned-${it.id}" }) { event ->
+                        SimpleCard(onClick = { onSelect(event.id) }) {
+                            Text(event.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+                            event.date?.toDate()?.let { Text(format.format(it), color = InkSoft) }
+                            if (event.venue.isNotBlank()) Text(event.venue, color = InkSoft)
+                        }
+                    }
+                }
+
+                item(key = "collaborated-heading") {
+                    Text("Events you joined as a collaborator", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Title)
+                }
+                if (collaboratedEvents.isEmpty()) {
+                    item(key = "collaborated-empty") { Text("You haven't joined any events as a collaborator yet.", color = InkSoft) }
+                } else {
+                    items(collaboratedEvents, key = { "collaborated-${it.id}" }) { event ->
+                        SimpleCard(onClick = { onSelectCollaborated(event.id) }) {
+                            Text(event.name.ifBlank { "Collaborator event" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+                            event.date?.toDate()?.let { Text(format.format(it), color = InkSoft) }
+                            if (event.venue.isNotBlank()) Text(event.venue, color = InkSoft)
+                        }
                     }
                 }
             }
