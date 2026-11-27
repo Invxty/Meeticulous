@@ -17,7 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -1355,6 +1355,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
             FolderTabs(selectedTab = tab, savedCount = selected.size, onSelect = { tab = it })
 
             FolderBody(selectedTab = tab, modifier = Modifier.weight(1f)) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 // Banners
                 if (!online) {
                     NoticeBanner(
@@ -1432,23 +1433,22 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                             }
                         )
 
-                    else -> LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 28.dp, end = 14.dp, top = 10.dp, bottom = 24.dp),
+                    else -> Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 28.dp, end = 14.dp, top = 10.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         groups.forEach { day ->
-                            item(key = "day-${day.dayKey}") { DateTag(day.label, day.count) }
+                            DateTag(day.label, day.count)
                             day.slots.forEach { slot ->
                                 if (slot.items.size > 1) {
-                                    item(key = "slot-${day.dayKey}-${slot.startMillis}") {
-                                        ParallelNote(
-                                            count = slot.items.size,
-                                            time = slot.startMillis?.let { timeFormat.format(Date(it)) }
-                                        )
-                                    }
+                                    ParallelNote(
+                                        count = slot.items.size,
+                                        time = slot.startMillis?.let { timeFormat.format(Date(it)) }
+                                    )
                                 }
-                                items(slot.items) { a ->
+                                slot.items.forEach { a ->
                                     ActivityCard(
                                         activity = a,
                                         status = a.statusAt(now),
@@ -1464,6 +1464,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                             }
                         }
                     }
+                }
                 }
             }
         }

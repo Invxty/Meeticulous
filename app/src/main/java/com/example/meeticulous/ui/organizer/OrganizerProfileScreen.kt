@@ -544,7 +544,7 @@ fun OrganizerProfileScreen(
 private fun CollapsibleFolder(
     label: String,
     tone: JournalTone,
-    initiallyExpanded: Boolean = true,
+    initiallyExpanded: Boolean = false,
     hasError: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {

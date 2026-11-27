@@ -189,6 +189,7 @@ private fun ManageEventBody(
     var pendingDelete by remember { mutableStateOf<EventActivity?>(null) }
     var pendingBulkDelete by remember { mutableStateOf(false) }
     var pendingRegen by remember { mutableStateOf<String?>(null) } // "user" or "admin"
+    var pendingEventDelete by remember { mutableStateOf(false) }
     var showOrganizers by remember { mutableStateOf(false) }
     var pendingOrganizerRemove by remember { mutableStateOf<OrganizerEntry?>(null) }
     var replaceCodeOnRemove by remember { mutableStateOf(true) }
@@ -234,6 +235,20 @@ private fun ManageEventBody(
             }
             item(key = "organizers") {
                 OrganizersRow(count = organizers.size, onClick = { showOrganizers = true })
+            }
+            if (isCreator) {
+                item(key = "delete-event") {
+                    Button(
+                        onClick = { pendingEventDelete = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = JournalPalette.Accent, contentColor = Color.White),
+                        border = BorderStroke(1.5.dp, JournalPalette.Accent)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Delete event", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             item(key = "program-title") {
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -352,6 +367,31 @@ private fun ManageEventBody(
     }
 
     // ── Dialogs ──────────────────────────────────────────────────────────────
+    if (pendingEventDelete && isCreator) {
+        ConfirmDialog(
+            title = "Delete this event?",
+            confirmLabel = "Delete event",
+            destructive = true,
+            busy = busy,
+            onConfirm = {
+                vm.deleteEvent(eventId) { error ->
+                    pendingEventDelete = false
+                    if (error == null) {
+                        SessionState.manageEvent(null)
+                        say("Event deleted")
+                    } else say(error)
+                }
+            },
+            onDismiss = { if (!busy) pendingEventDelete = false }
+        ) {
+            Text(
+                "This permanently removes the event, its activities, announcements, codes, and event memberships.",
+                color = Ink
+            )
+            Text("This can't be undone.", color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+        }
+    }
+
     editor?.let { st ->
         ActivityEditorDialog(
             existing = st.existing,
@@ -622,7 +662,7 @@ private fun OrganizerRow(entry: OrganizerEntry, isMe: Boolean, showRemove: Boole
 
 @Composable
 private fun EventDetailsCard(eventInfo: EventInfo?) {
-    var expanded by remember(eventInfo?.id) { mutableStateOf(true) }
+    var expanded by remember(eventInfo?.id) { mutableStateOf(false) }
     val dateFormat = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val shape = RoundedCornerShape(14.dp)
@@ -687,7 +727,7 @@ private fun EventCodesCard(
     onNewUser: () -> Unit,
     onNewAdmin: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier

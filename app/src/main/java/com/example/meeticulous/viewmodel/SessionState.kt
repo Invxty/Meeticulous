@@ -70,7 +70,7 @@ object SessionState {
     }
 
     fun showAll() { _selectedEventIds.value = emptySet() }
-    fun manageEvent(id: String) { _managedEventId.value = id }
+    fun manageEvent(id: String?) { _managedEventId.value = id }
 
     fun setJoined(list: List<JoinedEvent>) {
         _joined.value = list

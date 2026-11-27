@@ -105,10 +105,19 @@ service cloud.firestore {
 
     match /users/{userId}/joinedEvents/{eventId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      // Event creators can remove a current collaborator's matching event-list entry.
+      // Creators may inspect and remove only a user-list entry backed by current event membership.
+      allow get: if request.auth != null
+        && eventCreator(eventId) == request.auth.uid
+        && (exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId))
+            || exists(/databases/$(database)/documents/events/$(eventId)/members/$(userId)));
       allow delete: if request.auth != null
         && eventCreator(eventId) == request.auth.uid
-        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId));
+        && resource.data.eventId == eventId
+        && ((resource.data.isCollaborator == true
+             && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId)))
+            || ((resource.data.isAttendee == true
+                 || (resource.data.isAttendee == null && resource.data.isCollaborator != true))
+                && exists(/databases/$(database)/documents/events/$(eventId)/members/$(userId))));
     }
 
     match /adminCodes/{code} {
@@ -117,7 +126,8 @@ service cloud.firestore {
         && request.resource.data.organizerId == request.auth.uid
         && isOrganizer(request.resource.data.eventId);
       allow list, delete: if request.auth != null
-        && resource.data.organizerId == request.auth.uid;
+        && (resource.data.organizerId == request.auth.uid
+            || eventCreator(resource.data.eventId) == request.auth.uid);
     }
   }
 }
