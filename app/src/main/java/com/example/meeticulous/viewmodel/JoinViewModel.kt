@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,25 +47,25 @@ class JoinViewModel : ViewModel() {
                 db.collection("events").document(eventId).collection("members").document(uid)
                     .set(mapOf("code" to code, "joinedAt" to FieldValue.serverTimestamp()))
                     .addOnSuccessListener {
-
-                        // 3. Now we can read the event, so save it to our own list
-                        db.collection("events").document(eventId).get()
-                            .addOnSuccessListener { ev ->
-                                val entry = hashMapOf(
-                                    "name" to ev.getString("name").orEmpty(),
-                                    "venue" to ev.getString("venue").orEmpty(),
-                                    "date" to ev.getTimestamp("date"),
-                                    "joinedAt" to FieldValue.serverTimestamp()
-                                )
-                                db.collection("users").document(uid)
-                                    .collection("joinedEvents").document(eventId).set(entry)
-                                    .addOnSuccessListener {
-                                        _loading.value = false
-                                        onJoined(eventId)
-                                    }
-                                    .addOnFailureListener { fail("Joined, but couldn't save it to your list. Enter the code again.") }
+                        // The event code carries display details, so joining doesn't need an event read.
+                        val entry = hashMapOf(
+                            "name" to codeSnap.getString("eventName").orEmpty().ifBlank { "Event" },
+                            "venue" to codeSnap.getString("eventVenue").orEmpty(),
+                            "date" to codeSnap.getTimestamp("eventDate"),
+                            "joinedAt" to FieldValue.serverTimestamp(),
+                            "eventId" to eventId,
+                            "isAttendee" to true
+                        )
+                        db.collection("users").document(uid)
+                            .collection("joinedEvents").document(eventId)
+                            .set(entry, SetOptions.merge())
+                            .addOnSuccessListener {
+                                _loading.value = false
+                                onJoined(eventId)
                             }
-                            .addOnFailureListener { fail("Joined, but couldn't load the event. Enter the code again.") }
+                            .addOnFailureListener {
+                                fail("Joined, but couldn't save it to your list. Check your connection and try again.")
+                            }
                     }
                     .addOnFailureListener { fail("Couldn't join this event. Check your connection and try again.") }
             }

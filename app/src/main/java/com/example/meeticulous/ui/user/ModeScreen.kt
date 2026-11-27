@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -144,9 +146,13 @@ fun EventPickerScreen(
     collaboratedEvents: List<EventInfo>,
     emptyText: String,
     onSelect: (String) -> Unit,
-    onSelectCollaborated: (String) -> Unit
+    onSelectCollaborated: (String) -> Unit,
+    onLeaveCollaborated: (String, (String?) -> Unit) -> Unit
 ) {
     val format = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+    var leaveTarget by remember { mutableStateOf<EventInfo?>(null) }
+    var leaving by remember { mutableStateOf(false) }
+    var leaveError by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize().background(Cream)) {
         if (events.isEmpty() && collaboratedEvents.isEmpty()) {
@@ -180,14 +186,58 @@ fun EventPickerScreen(
                     item(key = "collaborated-empty") { Text("You haven't joined any events as a collaborator yet.", color = InkSoft) }
                 } else {
                     items(collaboratedEvents, key = { "collaborated-${it.id}" }) { event ->
-                        SimpleCard(onClick = { onSelectCollaborated(event.id) }) {
-                            Text(event.name.ifBlank { "Collaborator event" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
-                            event.date?.toDate()?.let { Text(format.format(it), color = InkSoft) }
-                            if (event.venue.isNotBlank()) Text(event.venue, color = InkSoft)
+                        SimpleCard(onClick = null) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(
+                                    Modifier.weight(1f).clickable { onSelectCollaborated(event.id) },
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(event.name.ifBlank { "Collaborator event" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+                                    event.date?.toDate()?.let { Text(format.format(it), color = InkSoft) }
+                                    if (event.venue.isNotBlank()) Text(event.venue, color = InkSoft)
+                                }
+                                TextButton(onClick = { leaveTarget = event; leaveError = null }) {
+                                    Text("Leave", color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+        leaveTarget?.let { event ->
+            AlertDialog(
+                onDismissRequest = { if (!leaving) leaveTarget = null },
+                containerColor = Cream,
+                title = { Text("Leave this event?", color = Title, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("You'll lose organizer access to ${event.name.ifBlank { "this event" }}.")
+                        leaveError?.let { Text(it, color = JournalPalette.Accent) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !leaving,
+                        onClick = {
+                            leaving = true
+                            onLeaveCollaborated(event.id) { error ->
+                                leaving = false
+                                if (error == null) leaveTarget = null else leaveError = error
+                            }
+                        }
+                    ) { Text(if (leaving) "Leaving…" else "Leave event", color = JournalPalette.Accent) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !leaving, onClick = { leaveTarget = null }) {
+                        Text("Cancel", color = InkSoft)
+                    }
+                }
+            )
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,28 +64,36 @@ class AdminJoinViewModel : ViewModel() {
                     db.collection("events").document(eventId).collection("admins").document(uid)
                         .set(mapOf("name" to name, "code" to code, "joinedAt" to FieldValue.serverTimestamp()))
                         .addOnSuccessListener {
-                            db.collection("events").document(eventId).get()
-                                .addOnSuccessListener { event ->
-                                    val listEntry = mapOf(
-                                        "name" to event.getString("name").orEmpty(),
-                                        "venue" to event.getString("venue").orEmpty(),
-                                        "date" to event.getTimestamp("date"),
-                                        "joinedAt" to FieldValue.serverTimestamp()
+                            val listEntry = mapOf(
+                                "name" to codeSnap.getString("eventName").orEmpty().ifBlank { "Collaborator event" },
+                                "venue" to codeSnap.getString("eventVenue").orEmpty(),
+                                "date" to codeSnap.getTimestamp("eventDate"),
+                                "joinedAt" to FieldValue.serverTimestamp(),
+                                "eventId" to eventId,
+                                "isCollaborator" to true
+                            )
+                            val joinedEventRef = db.collection("users").document(uid)
+                                .collection("joinedEvents").document(eventId)
+                            joinedEventRef.get()
+                                .addOnSuccessListener { existingEntry ->
+                                    val alreadyAttending = existingEntry.getBoolean("isAttendee")
+                                        ?: (existingEntry.exists() && existingEntry.getBoolean("isCollaborator") != true)
+                                    val entry = listEntry + mapOf(
+                                        "eventId" to eventId,
+                                        "isCollaborator" to true,
+                                        "isAttendee" to alreadyAttending
                                     )
-                                    // joinedEvents is the existing per-user list path permitted by Firestore rules.
-                                    db.collection("users").document(uid)
-                                        .collection("joinedEvents").document("collaborator_$eventId")
-                                        .set(listEntry + mapOf("eventId" to eventId, "isCollaborator" to true))
+                                    joinedEventRef.set(entry, SetOptions.merge())
                                         .addOnSuccessListener {
                                             _loading.value = false
                                             onJoined(eventId)
                                         }
                                         .addOnFailureListener {
-                                            fail("Joined, but couldn't save the event to your collaborator list. Enter the code again.")
+                                            fail("Joined, but couldn't save the event to your collaborator list. Check your connection and try again.")
                                         }
                                 }
                                 .addOnFailureListener {
-                                    fail("Joined, but couldn't load the event. Enter the code again.")
+                                    fail("Joined, but couldn't check your event list. Check your connection and try again.")
                                 }
                         }
                         .addOnFailureListener { fail("Couldn't join as an organizer. Check your connection and try again.") }

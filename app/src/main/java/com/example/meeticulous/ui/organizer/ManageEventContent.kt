@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Warning
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.meeticulous.data.EventActivity
+import com.example.meeticulous.data.EventInfo
 import com.example.meeticulous.ui.theme.JournalPalette
 import com.example.meeticulous.ui.theme.VanillaCream
 import com.example.meeticulous.ui.user.ActivityCard
@@ -150,6 +153,7 @@ private fun ManageEventBody(
 
     val activities by vm.activities.collectAsState()
     val eventDate by vm.eventDate.collectAsState()
+    val eventInfo by vm.eventInfo.collectAsState()
     val loadError by vm.error.collectAsState()
     val busy by vm.busy.collectAsState()
     val userCode by userCodeVm.code.collectAsState()
@@ -211,6 +215,9 @@ private fun ManageEventBody(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item(key = "event-details") {
+                EventDetailsCard(eventInfo)
+            }
             item(key = "codes") {
                 EventCodesCard(
                     userCode = userCode,
@@ -349,6 +356,8 @@ private fun ManageEventBody(
         ActivityEditorDialog(
             existing = st.existing,
             eventDate = eventDate,
+            eventStartMillis = eventInfo?.startTime?.toDate()?.time,
+            eventEndMillis = eventInfo?.endTime?.toDate()?.time,
             onDismiss = { if (!busy) editor = null },
             onSave = { draft -> pendingSave = draft },
             onDelete = st.existing?.let { ex -> { pendingDelete = ex } }
@@ -609,6 +618,60 @@ private fun OrganizerRow(entry: OrganizerEntry, isMe: Boolean, showRemove: Boole
     }
 }
 
+// ── Event details card ───────────────────────────────────────────────────────
+
+@Composable
+private fun EventDetailsCard(eventInfo: EventInfo?) {
+    var expanded by remember(eventInfo?.id) { mutableStateOf(true) }
+    val dateFormat = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()) }
+    val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(CardFill)
+            .border(1.dp, Title.copy(alpha = 0.25f), shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Event details",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Title,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse event details" else "Expand event details",
+                tint = Title
+            )
+        }
+        if (expanded) {
+            eventInfo?.let { event ->
+                Text(
+                    event.name.ifBlank { "Untitled event" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink
+                )
+                val dateText = event.date?.toDate()?.let(dateFormat::format)
+                val timeText = listOfNotNull(
+                    event.startTime?.toDate()?.let(timeFormat::format),
+                    event.endTime?.toDate()?.let(timeFormat::format)
+                ).joinToString(" – ")
+                val details = listOfNotNull(dateText, timeText.takeIf { it.isNotBlank() }).joinToString(" · ")
+                if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = InkSoft)
+            }
+        }
+    }
+}
+
 // ── Compact codes card ───────────────────────────────────────────────────────
 
 @Composable
@@ -624,6 +687,7 @@ private fun EventCodesCard(
     onNewUser: () -> Unit,
     onNewAdmin: () -> Unit
 ) {
+    var expanded by remember { mutableStateOf(true) }
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier
@@ -634,19 +698,38 @@ private fun EventCodesCard(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        CodeLine("User event code", userCode, userBusy, onCopyUser, onNewUser)
-        if (showAdminCode) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Title.copy(alpha = 0.15f)))
-            CodeLine("Admin event code", adminCode, adminBusy, onCopyAdmin, onNewAdmin)
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Event codes",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = Title,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = if (expanded) "Collapse event codes" else "Expand event codes",
+                tint = Title
+            )
         }
-        errors.forEach {
-            Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = JournalPalette.Accent)
+        if (expanded) {
+            CodeLine("User event code", userCode, userBusy, onCopyUser, onNewUser)
+            if (showAdminCode) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Title.copy(alpha = 0.15f)))
+                CodeLine("Admin event code", adminCode, adminBusy, onCopyAdmin, onNewAdmin)
+            }
+            errors.forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = JournalPalette.Accent)
+            }
+            Text(
+                "A new code stops the old one from working for new people.",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkSoft
+            )
         }
-        Text(
-            "A new code stops the old one from working for new people.",
-            style = MaterialTheme.typography.bodySmall,
-            color = InkSoft
-        )
     }
 }
 
@@ -697,6 +780,8 @@ private fun SmallPill(label: String, filled: Boolean, onClick: () -> Unit, enabl
 private fun ActivityEditorDialog(
     existing: EventActivity?,
     eventDate: LocalDate?,
+    eventStartMillis: Long?,
+    eventEndMillis: Long?,
     onDismiss: () -> Unit,
     onSave: (ActivityDraft) -> Unit,
     onDelete: (() -> Unit)?
@@ -715,7 +800,14 @@ private fun ActivityEditorDialog(
 
     val original = remember(existing) { existing?.let { it.startTime?.toDate()?.time to it.endTime?.toDate()?.time } }
     val isPast = (original?.first ?: Long.MAX_VALUE) < System.currentTimeMillis()
-    val scheduleError = ScheduleRules.validate(start, end, original, eventDate = eventDate)
+    val scheduleError = ScheduleRules.validate(
+        start,
+        end,
+        original,
+        eventDate = eventDate,
+        eventStartMillis = eventStartMillis,
+        eventEndMillis = eventEndMillis
+    )
     val showScheduleError = scheduleError != null && ((start != null && end != null) || triedSave)
 
     // Anything different from what the editor opened with counts as an unsaved change.

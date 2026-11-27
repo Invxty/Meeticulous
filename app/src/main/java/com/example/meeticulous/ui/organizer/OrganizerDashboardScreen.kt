@@ -45,6 +45,7 @@ import com.example.meeticulous.ui.user.NoticeBanner
 import com.example.meeticulous.ui.user.UiActivity
 import com.example.meeticulous.ui.user.toUiActivity
 import com.example.meeticulous.viewmodel.OrganizerProgramViewModel
+import com.example.meeticulous.viewmodel.ProfileViewModel
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -52,6 +53,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
@@ -74,26 +76,31 @@ private data class DashItem(val ui: UiActivity, val eventId: String)
 @Composable
 fun OrganizerDashboardScreen(
     owned: List<EventInfo>,
+    collaborated: List<EventInfo> = emptyList(),
     onCreate: () -> Unit,
     onAnnounce: () -> Unit,
     onOpenEvent: (String) -> Unit,
-    vm: OrganizerProgramViewModel = viewModel()
+    vm: OrganizerProgramViewModel = viewModel(),
+    profileVm: ProfileViewModel = viewModel()
 ) {
-    val ownedIds = remember(owned) { owned.map { it.id } }
+    val handledEvents = remember(owned, collaborated) { (owned + collaborated).distinctBy { it.id } }
+    val ownedIds = remember(handledEvents) { handledEvents.map { it.id } }
     LaunchedEffect(ownedIds) { vm.attach(ownedIds) }
 
     val raw by vm.activities.collectAsState()
     val error by vm.error.collectAsState()
+    val profile by profileVm.profile.collectAsState()
+    val username = profile.username.trim().takeIf { it.isNotEmpty() }
 
     // Re-evaluate "happening now" and "upcoming" twice a minute.
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
-            delay(30_000)
+            delay(30_000.milliseconds)
             value = System.currentTimeMillis()
         }
     }
 
-    val names = remember(owned) { owned.associate { it.id to it.name.ifBlank { "Untitled event" } } }
+    val names = remember(handledEvents) { handledEvents.associate { it.id to it.name.ifBlank { "Untitled event" } } }
     val items = remember(raw) {
         raw.map { (docId, a) -> DashItem(toUiActivity("${a.eventId}/$docId", a), a.eventId) }
     }
@@ -108,14 +115,14 @@ fun OrganizerDashboardScreen(
     }
 
     // Nearest event: the soonest one dated today or later; if none, the one with the soonest upcoming activity.
-    val nearest = remember(owned, items, now) {
+    val nearest = remember(handledEvents, items, now) {
         val zone = ZoneId.systemDefault()
         val todayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
-        owned.filter { (it.date?.toDate()?.time ?: -1L) >= todayStart }
+        handledEvents.filter { (it.date?.toDate()?.time ?: -1L) >= todayStart }
             .minByOrNull { it.date!!.toDate().time }
             ?: items.filter { (it.ui.startMillis ?: 0L) > now }
                 .minByOrNull { it.ui.startMillis ?: Long.MAX_VALUE }
-                ?.let { first -> owned.firstOrNull { it.id == first.eventId } }
+                ?.let { first -> handledEvents.firstOrNull { it.id == first.eventId } }
     }
     // Upcoming program of that nearest event only.
     val upcoming = remember(items, nearest, now) {
@@ -137,7 +144,7 @@ fun OrganizerDashboardScreen(
     ) {
         Column(Modifier.padding(horizontal = 4.dp)) {
             Text(
-                "Hello, organizer",
+                if (username != null) "Hello, $username!" else "Hello, organizer!",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = Title
@@ -151,7 +158,7 @@ fun OrganizerDashboardScreen(
 
         error?.let { NoticeBanner(it, Rose, icon = Icons.Default.Warning) }
 
-        EventsHandledCard(count = owned.size)
+        EventsHandledCard(count = handledEvents.size)
 
         // ── Happening now ───────────────────────────────────────────────────
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -175,7 +182,7 @@ fun OrganizerDashboardScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeader("Up next", null)
             if (nearest == null) {
-                EmptyNote(if (owned.isEmpty()) "You haven't created any events yet." else "No upcoming events.")
+                EmptyNote(if (handledEvents.isEmpty()) "You haven't created or joined any events yet." else "No upcoming events.")
             } else {
                 NearestEventCard(nearest, dayFormat) { onOpenEvent(nearest.id) }
                 if (upcoming.isEmpty()) {

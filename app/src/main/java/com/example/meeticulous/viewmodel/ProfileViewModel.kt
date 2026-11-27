@@ -100,21 +100,34 @@ class ProfileViewModel : ViewModel() {
     }
 
     /** Merges only these fields, so anything else stored on the profile document is kept. */
-    fun saveProfile(p: UserProfile, onError: (String) -> Unit) {
-        val ref = profileRef() ?: return onError("Sign in to save your profile.")
+    fun saveProfile(p: UserProfile, onResult: (String?) -> Unit) {
+        val ref = profileRef() ?: return onResult("Sign in to save your profile.")
+        val saved = p.copy(
+            firstName = p.firstName.trim(),
+            lastName = p.lastName.trim(),
+            username = p.username.trim(),
+            linkedin = p.linkedin.trim(),
+            instagram = p.instagram.trim(),
+            facebook = p.facebook.trim(),
+            github = p.github.trim()
+        )
         val data = mapOf(
-            "firstName" to p.firstName.trim(),
-            "lastName" to p.lastName.trim(),
-            "username" to p.username.trim(),
-            "linkedin" to p.linkedin.trim(),
-            "instagram" to p.instagram.trim(),
-            "facebook" to p.facebook.trim(),
-            "github" to p.github.trim(),
-            "photo" to p.photo,
+            "firstName" to saved.firstName,
+            "lastName" to saved.lastName,
+            "username" to saved.username,
+            "linkedin" to saved.linkedin,
+            "instagram" to saved.instagram,
+            "facebook" to saved.facebook,
+            "github" to saved.github,
+            "photo" to saved.photo,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         ref.set(data, SetOptions.merge())
-            .addOnFailureListener { onError("Your profile was not saved. Try again.") }
+            .addOnSuccessListener {
+                _profile.value = saved
+                onResult(null)
+            }
+            .addOnFailureListener { onResult("Your profile was not saved. Try again.") }
     }
 
     /** Sends a confirmation link to [newEmail]; the sign-in email changes once it is confirmed. */

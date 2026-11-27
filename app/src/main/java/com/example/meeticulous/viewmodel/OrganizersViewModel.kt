@@ -106,11 +106,24 @@ class OrganizersViewModel : ViewModel() {
         if (uid == creatorId.value) return onDone("The creator can't be removed.")
         if (_busy.value) return
         _busy.value = true
-        val batch = db.batch()
-        batch.delete(db.collection("events").document(eventId).collection("admins").document(uid))
-        batch.delete(db.collection("users").document(uid).collection("joinedEvents").document("collaborator_$eventId"))
-        batch.commit()
-            .addOnSuccessListener { _busy.value = false; onDone(null) }
+        val adminRef = db.collection("events").document(eventId).collection("admins").document(uid)
+        val joinedRef = db.collection("users").document(uid).collection("joinedEvents").document(eventId)
+        joinedRef.get()
+            .addOnSuccessListener { joinedEntry ->
+                val batch = db.batch()
+                batch.delete(adminRef)
+                if (joinedEntry.getBoolean("isAttendee") == true) {
+                    batch.update(joinedRef, "isCollaborator", false)
+                } else if (joinedEntry.exists()) {
+                    batch.delete(joinedRef)
+                }
+                batch.commit()
+                    .addOnSuccessListener { _busy.value = false; onDone(null) }
+                    .addOnFailureListener {
+                        _busy.value = false
+                        onDone(it.localizedMessage ?: "Couldn't remove this organizer. Try again.")
+                    }
+            }
             .addOnFailureListener {
                 _busy.value = false
                 onDone(it.localizedMessage ?: "Couldn't remove this organizer. Try again.")

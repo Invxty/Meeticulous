@@ -1,5 +1,6 @@
 package com.example.meeticulous.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,6 +102,12 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     val backStack by navController.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val context = LocalContext.current
+    var profileHasUnsavedChanges by rememberSaveable { mutableStateOf(false) }
+    var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
+    fun guardedNavigation(action: () -> Unit) {
+        if (profileHasUnsavedChanges) showUnsavedChangesDialog = true else action()
+    }
+    BackHandler(enabled = profileHasUnsavedChanges) { showUnsavedChangesDialog = true }
 
     // Which side of the app is showing: the pending sign-in choice, else the saved one.
     val pending by SessionState.pendingOrganizer.collectAsState()
@@ -125,7 +133,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             launchSingleTop = true
         }
     }
-    fun openEvents() = navController.navigate(EVENTS) { launchSingleTop = true }
+    fun openEvents() = guardedNavigation { navController.navigate(EVENTS) { launchSingleTop = true } }
 
     Scaffold(
         topBar = {
@@ -134,8 +142,8 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                 unread = if (organizerSide) 0 else unreadAlerts,
                 organizer = organizerSide,
                 onEvents = { openEvents() },
-                onAlerts = { navController.navigate(ALERTS) { launchSingleTop = true } },
-                onBack = if (current != null && current !in tabs) ({ navController.popBackStack() }) else null
+                onAlerts = { guardedNavigation { navController.navigate(ALERTS) { launchSingleTop = true } } },
+                onBack = if (current != null && current !in tabs) ({ guardedNavigation { navController.popBackStack() } }) else null
             )
         },
         bottomBar = {
@@ -144,9 +152,11 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                     NavigationBarItem(
                         selected = current == tab,
                         onClick = {
+                            guardedNavigation {
                             navController.navigate(tab) {
                                 popUpTo("Home")
                                 launchSingleTop = true
+                            }
                             }
                         },
                         icon = { Icon(tabIcons.getValue(tab), contentDescription = tab) },
@@ -167,6 +177,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             composable("Home") {
                 if (organizerSide) OrganizerDashboardScreen(
                     owned = owned,
+                    collaborated = collaborated,
                     onCreate = { navController.navigate(CREATE) { launchSingleTop = true } },
                     onAnnounce = { navController.navigate(ALERTS) { launchSingleTop = true } },
                     onOpenEvent = { id ->
@@ -188,6 +199,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                 // Organizer: its own screen (Full Program of owned events + My Events).
                 if (organizerSide) OrganizerProgramScreen(
                     owned = owned,
+                    collaborated = collaborated,
                     onOpenEvent = { id ->
                         SessionState.manageEvent(id)
                         navController.navigate(ORGANIZER) { launchSingleTop = true }
@@ -201,12 +213,14 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             composable("Profile") {
                 Column(Modifier.fillMaxSize().background(JournalPalette.Cream)) {
                     SideSwitchRow(organizer = organizerSide) {
-                        SessionState.switchOrganizerMode(context, !organizerSide)
-                        goHome() // the tabs change, so start from Home
+                        guardedNavigation {
+                            SessionState.switchOrganizerMode(context, !organizerSide)
+                            goHome() // the tabs change, so start from Home
+                        }
                     }
                     Box(Modifier.weight(1f)) {
-                        if (organizerSide) OrganizerProfileScreen(onSignOut = onSignOut)
-                        else ProfileScreen(onSignOut = onSignOut)
+                        if (organizerSide) OrganizerProfileScreen(onSignOut = onSignOut, onDirtyChange = { profileHasUnsavedChanges = it })
+                        else ProfileScreen(onSignOut = onSignOut, onDirtyChange = { profileHasUnsavedChanges = it })
                     }
                 }
             }
@@ -260,11 +274,27 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                     onSelectCollaborated = { id ->
                         SessionState.manageEvent(id)
                         navController.navigate(ORGANIZER) { launchSingleTop = true }
+                    },
+                    onLeaveCollaborated = { id, onResult ->
+                        eventsVm.leaveCollaboratedEvent(id, onResult)
                     }
                 )
             }
             composable(ORGANIZER) { OrganizerHomeScreen() }
         }
+    }
+    if (showUnsavedChangesDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedChangesDialog = false },
+            containerColor = JournalPalette.Cream,
+            title = { Text("Save your profile first?", color = JournalPalette.Title, fontWeight = FontWeight.ExtraBold) },
+            text = { Text("You have profile changes that haven't been saved. Save them before leaving this page.", color = JournalPalette.InkSoft) },
+            confirmButton = {
+                TextButton(onClick = { showUnsavedChangesDialog = false }) {
+                    Text("Stay and save", color = JournalPalette.Title, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }
 
@@ -428,6 +458,12 @@ private fun SignedInFlow(
     eventsVm: EventListViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    var profileHasUnsavedChanges by rememberSaveable { mutableStateOf(false) }
+    var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
+    fun guardedNavigation(action: () -> Unit) {
+        if (profileHasUnsavedChanges) showUnsavedChangesDialog = true else action()
+    }
+    BackHandler(enabled = profileHasUnsavedChanges) { showUnsavedChangesDialog = true }
 
     DisposableEffect(uid) {
         eventsVm.start()

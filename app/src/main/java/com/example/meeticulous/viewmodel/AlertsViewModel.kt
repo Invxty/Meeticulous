@@ -6,6 +6,7 @@ import com.example.meeticulous.data.EventAnnouncement
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +62,7 @@ class AlertsViewModel : ViewModel() {
     private val byEvent = mutableMapOf<String, List<EventAnnouncement>>()
     private val errors = mutableMapOf<String, String>()
     private val loaded = mutableSetOf<String>()
+    private val membershipChecks = mutableSetOf<String>()
     private var stateListener: ListenerRegistration? = null
 
     private fun stateCollection(): CollectionReference? =
@@ -72,7 +74,7 @@ class AlertsViewModel : ViewModel() {
 
         stateListener = stateCollection()?.addSnapshotListener { snap, e ->
             if (e != null) {
-                stateError.value = e.localizedMessage
+                stateError.value = "Could not read your saved alert status: ${e.localizedMessage}"
                 return@addSnapshotListener
             }
             stateError.value = null
@@ -100,7 +102,10 @@ class AlertsViewModel : ViewModel() {
                     loaded += id
                     _isLoading.value = loaded.size < ids.size
                     if (e != null) {
-                        errors[id] = e.localizedMessage ?: "Could not load alerts."
+                        errors[id] = "Could not load alerts for one of your events: ${e.localizedMessage ?: "permission denied"}"
+                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            removeStaleJoinedEvent(id)
+                        }
                     } else {
                         errors.remove(id)
                         byEvent[id] = snapshot?.toObjects(EventAnnouncement::class.java) ?: emptyList()
@@ -113,6 +118,34 @@ class AlertsViewModel : ViewModel() {
         }
     }
 
+    private fun removeStaleJoinedEvent(eventId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        if (!membershipChecks.add(eventId)) return
+
+        db.collection("events").document(eventId).collection("members").document(uid).get()
+            .addOnSuccessListener { membership ->
+                if (membership.exists()) {
+                    membershipChecks.remove(eventId)
+                    return@addOnSuccessListener
+                }
+
+                db.collection("users").document(uid).collection("joinedEvents").document(eventId).delete()
+                    .addOnSuccessListener {
+                        byEvent.remove(eventId)
+                        errors.remove(eventId)
+                        _error.value = errors.values.firstOrNull()
+                        _announcements.value = byEvent.values.flatten()
+                            .sortedByDescending { it.timestamp?.toDate()?.time ?: 0L }
+                        membershipChecks.remove(eventId)
+                    }
+                    .addOnFailureListener {
+                        stateError.value = "This event is no longer accessible, but could not be removed from your event list."
+                        membershipChecks.remove(eventId)
+                    }
+            }
+            .addOnFailureListener { membershipChecks.remove(eventId) }
+    }
+
     private fun setState(ids: List<String>, fields: Map<String, Any>) {
         val col = stateCollection() ?: return
         ids.chunked(400).forEach { chunk -> // Firestore batches hold up to 500 writes
@@ -120,7 +153,9 @@ class AlertsViewModel : ViewModel() {
             chunk.forEach { batch.set(col.document(it), fields, SetOptions.merge()) }
             batch.commit()
                 .addOnSuccessListener { writeError.value = null }
-                .addOnFailureListener { writeError.value = "That change was not saved. Try again." }
+                .addOnFailureListener {
+                    writeError.value = "Your alert status could not be saved: ${it.localizedMessage ?: "permission denied"}"
+                }
         }
     }
 

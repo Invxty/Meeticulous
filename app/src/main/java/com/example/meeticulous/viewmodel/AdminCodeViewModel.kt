@@ -51,7 +51,23 @@ class AdminCodeViewModel : ViewModel() {
                     _error.value = e.localizedMessage
                     return@addSnapshotListener
                 }
-                _code.value = snap?.documents?.firstOrNull()?.id
+                val codeDocument = snap?.documents?.firstOrNull()
+                _code.value = codeDocument?.id
+
+                if (codeDocument != null && codeDocument.getString("eventName").isNullOrBlank()) {
+                    db.collection("events").document(eventId).get()
+                        .addOnSuccessListener { event ->
+                            if (event.exists()) {
+                                codeDocument.reference.update(
+                                    mapOf(
+                                        "eventName" to event.getString("name").orEmpty(),
+                                        "eventVenue" to event.getString("venue").orEmpty(),
+                                        "eventDate" to event.getTimestamp("date")
+                                    )
+                                )
+                            }
+                        }
+                }
             }
     }
 
@@ -62,13 +78,36 @@ class AdminCodeViewModel : ViewModel() {
         if (_busy.value) return
         _busy.value = true
         _error.value = null
-        tryCreate(eventId, uid, _code.value, 0)
+        db.collection("events").document(eventId).get()
+            .addOnSuccessListener { event ->
+                if (!event.exists()) {
+                    _error.value = "This event could not be found."
+                    _busy.value = false
+                    return@addOnSuccessListener
+                }
+                val eventDetails = mapOf(
+                    "eventName" to event.getString("name").orEmpty(),
+                    "eventVenue" to event.getString("venue").orEmpty(),
+                    "eventDate" to event.getTimestamp("date")
+                )
+                tryCreate(eventId, uid, _code.value, eventDetails, 0)
+            }
+            .addOnFailureListener {
+                _error.value = it.localizedMessage ?: "Couldn't load this event."
+                _busy.value = false
+            }
     }
 
-    private fun tryCreate(eventId: String, uid: String, oldCode: String?, attempt: Int) {
+    private fun tryCreate(
+        eventId: String,
+        uid: String,
+        oldCode: String?,
+        eventDetails: Map<String, Any?>,
+        attempt: Int
+    ) {
         val code = CodeGen.next()
         db.collection("adminCodes").document(code)
-            .set(mapOf("eventId" to eventId, "organizerId" to uid))
+            .set(eventDetails + mapOf("eventId" to eventId, "organizerId" to uid))
             .addOnSuccessListener {
                 oldCode?.let { db.collection("adminCodes").document(it).delete() }
                 _busy.value = false
@@ -76,7 +115,7 @@ class AdminCodeViewModel : ViewModel() {
             .addOnFailureListener {
                 // A collision with an existing code is denied by the rules, so try another
                 if (attempt < 3) {
-                    tryCreate(eventId, uid, oldCode, attempt + 1)
+                    tryCreate(eventId, uid, oldCode, eventDetails, attempt + 1)
                 } else {
                     _error.value = "Couldn't create an admin code. Check that this event's organizerId is your UID."
                     _busy.value = false

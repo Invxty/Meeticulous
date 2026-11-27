@@ -97,11 +97,13 @@ private val StringSetSaver = listSaver<Set<String>, String>(save = { it.toList()
 @Composable
 fun OrganizerProgramScreen(
     owned: List<EventInfo>,
+    collaborated: List<EventInfo> = emptyList(),
     onOpenEvent: (String) -> Unit,
     onCreate: () -> Unit,
     vm: OrganizerProgramViewModel = viewModel()
 ) {
-    val ownedIds = remember(owned) { owned.map { it.id } }
+    val handledEvents = remember(owned, collaborated) { (owned + collaborated).distinctBy { it.id } }
+    val ownedIds = remember(handledEvents) { handledEvents.map { it.id } }
     LaunchedEffect(ownedIds) { vm.attach(ownedIds) }
 
     val raw by vm.activities.collectAsState()
@@ -123,15 +125,15 @@ fun OrganizerProgramScreen(
     var earliestFirst by rememberSaveable { mutableStateOf(true) }
 
     // Ids are prefixed with the event id so two events can never collide in the merged list.
-    val eventNames = remember(owned) { owned.associate { it.id to it.name.ifBlank { "Untitled event" } } }
+    val eventNames = remember(handledEvents) { handledEvents.associate { it.id to it.name.ifBlank { "Untitled event" } } }
     val eventOf = remember(raw) { raw.associate { (docId, a) -> "${a.eventId}/$docId" to a.eventId } }
     val activities = remember(raw, eventNames) {
         raw.map { (docId, a) ->
             toUiActivity("${a.eventId}/$docId", a).copy(eventName = eventNames[a.eventId])
         }
     }
-    val eventOptions = remember(owned) {
-        owned.sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+    val eventOptions = remember(handledEvents) {
+        handledEvents.sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
             .map { it.id to it.name.ifBlank { "Untitled event" } }
     }
     val activityCounts = remember(raw) { raw.groupingBy { (_, a) -> a.eventId }.eachCount() }
@@ -158,12 +160,12 @@ fun OrganizerProgramScreen(
 
     Box(Modifier.fillMaxSize().background(Cream)) {
         Column(Modifier.fillMaxSize()) {
-            Header(eventCount = owned.size)
-            Tabs(selectedTab = tab, eventCount = owned.size, onSelect = { tab = it })
+            Header(eventCount = handledEvents.size)
+            Tabs(selectedTab = tab, eventCount = handledEvents.size, onSelect = { tab = it })
             FolderBody(selectedTab = tab, modifier = Modifier.weight(1f)) {
                 if (tab == 0) {
                     FullProgramContent(
-                        ownedCount = owned.size,
+                        ownedCount = handledEvents.size,
                         totalActivities = activities.size,
                         visible = visible,
                         days = days,
@@ -190,7 +192,7 @@ fun OrganizerProgramScreen(
                         onGoToMyEvents = { tab = 1 }
                     )
                 } else {
-                    MyEventsContent(owned, activityCounts, onOpenEvent)
+                    MyEventsContent(owned, collaborated, activityCounts, onOpenEvent)
                 }
             }
         }
@@ -313,11 +315,16 @@ private fun FullProgramContent(
 @Composable
 private fun MyEventsContent(
     owned: List<EventInfo>,
+    collaborated: List<EventInfo>,
     activityCounts: Map<String, Int>,
     onOpenEvent: (String) -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
     val shape = RoundedCornerShape(14.dp)
+    val joinedEvents = remember(owned, collaborated) {
+        collaborated.filter { joined -> owned.none { it.id == joined.id } }
+    }
+    val allEvents = remember(owned, joinedEvents) { owned.map { it to false } + joinedEvents.map { it to true } }
 
     Column(
         Modifier
@@ -326,10 +333,10 @@ private fun MyEventsContent(
             .padding(start = 32.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), // bottom room so the FAB never covers the last card
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (owned.isEmpty()) {
-            Text("You haven't created any events yet. Tap + to create one.", color = Ink)
+        if (allEvents.isEmpty()) {
+            Text("You haven't created or joined any events yet. Tap + to create one.", color = Ink)
         } else {
-            owned.forEach { e ->
+            allEvents.forEach { (e, isCollaborator) ->
                 val date = e.date?.toDate()
                 val count = activityCounts[e.id] ?: 0
                 Row(
@@ -351,6 +358,7 @@ private fun MyEventsContent(
                         )
                         if (date != null) Text(dateFormat.format(date), style = MaterialTheme.typography.bodySmall, color = InkSoft)
                         if (e.venue.isNotBlank()) Text(e.venue, style = MaterialTheme.typography.bodySmall, color = InkSoft)
+                        Text(if (isCollaborator) "Collaborator" else "You own this event", style = MaterialTheme.typography.labelSmall, color = InkSoft)
                         Text(
                             when (count) {
                                 0 -> "No activities yet"

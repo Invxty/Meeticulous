@@ -58,7 +58,10 @@ class EventListViewModel : ViewModel() {
                     }
                     .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
                 _joined.value = entries
-                    .filter { it.getBoolean("isCollaborator") != true }
+                    .filter { entry ->
+                        entry.getBoolean("isAttendee") == true ||
+                            (entry.getBoolean("isAttendee") == null && entry.getBoolean("isCollaborator") != true)
+                    }
                     .map { d ->
                         JoinedEvent(
                             eventId = d.id,
@@ -70,6 +73,25 @@ class EventListViewModel : ViewModel() {
                     .sortedBy { it.dateMillis ?: Long.MAX_VALUE }
                 SessionState.setJoined(_joined.value)
             }
+    }
+
+    fun leaveCollaboratedEvent(eventId: String, onResult: (String?) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return onResult("Sign in to leave this event.")
+        val joinedRef = db.collection("users").document(uid).collection("joinedEvents").document(eventId)
+        joinedRef.get()
+            .addOnSuccessListener { entry ->
+                val batch = db.batch()
+                batch.delete(db.collection("events").document(eventId).collection("admins").document(uid))
+                if (entry.getBoolean("isAttendee") == true) {
+                    batch.update(joinedRef, "isCollaborator", false)
+                } else {
+                    batch.delete(joinedRef)
+                }
+                batch.commit()
+                    .addOnSuccessListener { onResult(null) }
+                    .addOnFailureListener { onResult(it.localizedMessage ?: "Couldn't leave this event.") }
+            }
+            .addOnFailureListener { onResult(it.localizedMessage ?: "Couldn't check your event membership.") }
     }
 
     fun stop() {
