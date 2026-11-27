@@ -10,5 +10,7 @@ data class EventInfo(
     val venue: String = "",
     val name: String = "",
     val joinCode: String = "",
-    val organizerId: String = ""
+    val organizerId: String = "",
+    val startTime: Timestamp? = null,
+    val endTime: Timestamp? = null
 )

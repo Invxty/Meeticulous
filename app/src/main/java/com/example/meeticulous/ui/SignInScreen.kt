@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -46,6 +47,7 @@ private val Selected = JournalPalette.Rose.fill // blush tint
 
 @Composable
 fun SignInScreen(vm: AuthViewModel) {
+    val context = LocalContext.current
     var isSignUp by remember { mutableStateOf(false) }
     var asOrganizer by remember { mutableStateOf(false) }
     var firstName by remember { mutableStateOf("") }
@@ -235,7 +237,7 @@ fun SignInScreen(vm: AuthViewModel) {
                     Text(it, color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
                 }
                 if (!isSignUp) {
-                    TextButton(onClick = { vm.sendPasswordReset(email) }) {
+                    TextButton(onClick = { vm.sendPasswordReset(email, context) }) {
                         Text("Forgot password?", color = Title)
                     }
                 }

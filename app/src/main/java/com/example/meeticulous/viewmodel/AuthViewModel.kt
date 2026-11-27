@@ -1,5 +1,6 @@
 package com.example.meeticulous.viewmodel
 
+import android.content.Context
 import android.util.Log
 import android.util.Patterns
 import androidx.lifecycle.ViewModel
@@ -14,6 +15,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.userProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import java.security.MessageDigest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -179,16 +181,29 @@ class AuthViewModel : ViewModel() {
         _loading.value = false
     }
 
-    fun sendPasswordReset(email: String) {
+    fun sendPasswordReset(email: String, context: Context) {
         if (_loading.value) return
         if (email.isBlank() || !isValidEmail(email)) {
             _error.value = "Enter a valid email address."
             return
         }
+        val normalizedEmail = email.trim().lowercase()
+        val emailKey = MessageDigest.getInstance("SHA-256")
+            .digest(normalizedEmail.toByteArray())
+            .joinToString("") { byte -> "%02x".format(byte) }
+        val preferences = context.applicationContext.getSharedPreferences("password_reset_limits", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val remainingMillis = 10 * 60_000L - (now - preferences.getLong(emailKey, 0L))
+        if (remainingMillis > 0L) {
+            val remainingSeconds = (remainingMillis + 999L) / 1_000L
+            _error.value = "Please wait $remainingSeconds seconds before requesting another reset email."
+            return
+        }
+        preferences.edit().putLong(emailKey, now).apply()
         _loading.value = true
         _error.value = null
         _message.value = null
-        auth.sendPasswordResetEmail(email.trim())
+        auth.sendPasswordResetEmail(normalizedEmail)
             .addOnSuccessListener {
                 _message.value = "If an account exists for this email, a reset link has been sent."
                 _loading.value = false

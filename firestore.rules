@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function eventCreator(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId)).data.organizerId;
+    }
+
+    function isEventAdmin(eventId) {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/events/$(eventId)/admins/$(request.auth.uid));
+    }
+
+    function isOrganizer(eventId) {
+      return request.auth != null &&
+        (eventCreator(eventId) == request.auth.uid || isEventAdmin(eventId));
+    }
+
+    function isMember(eventId) {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/events/$(eventId)/members/$(request.auth.uid));
+    }
+
+    function canView(eventId) {
+      return isMember(eventId) || isOrganizer(eventId);
+    }
+
+    match /events/{eventId} {
+      allow read: if canView(eventId);
+      allow create: if request.auth != null
+                    && request.resource.data.organizerId == request.auth.uid;
+      allow update: if request.auth != null && (
+        (resource.data.organizerId == request.auth.uid
+          && request.resource.data.organizerId == resource.data.organizerId)
+        || (isEventAdmin(eventId)
+          && request.resource.data.organizerId == resource.data.organizerId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['joinCode']))
+      );
+      allow delete: if request.auth != null
+                    && resource.data.organizerId == request.auth.uid;
+
+      match /members/{userId} {
+        allow read: if request.auth != null
+                    && (request.auth.uid == userId || isOrganizer(eventId));
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId
+          && exists(/databases/$(database)/documents/eventCodes/$(request.resource.data.code))
+          && get(/databases/$(database)/documents/eventCodes/$(request.resource.data.code)).data.eventId == eventId;
+        allow delete: if request.auth != null
+          && (request.auth.uid == userId || isOrganizer(eventId));
+      }
+
+      match /admins/{uid} {
+        // A collaborator can read their own membership record so they can verify or leave it.
+        allow read: if request.auth != null
+          && (request.auth.uid == uid || isOrganizer(eventId));
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/adminCodes/$(request.resource.data.code))
+          && get(/databases/$(database)/documents/adminCodes/$(request.resource.data.code)).data.eventId == eventId;
+        allow delete: if request.auth != null
+          && (eventCreator(eventId) == request.auth.uid || request.auth.uid == uid);
+        allow update: if false;
+      }
+    }
+
+    match /eventCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.organizerId == request.auth.uid
+                    && isOrganizer(request.resource.data.eventId);
+      allow delete: if request.auth != null
+                    && (resource.data.organizerId == request.auth.uid
+                        || isOrganizer(resource.data.eventId));
+    }
+
+    match /activities/{activityId} {
+      allow read: if canView(resource.data.eventId);
+      allow create: if isOrganizer(request.resource.data.eventId);
+      allow update, delete: if isOrganizer(resource.data.eventId);
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if canView(resource.data.eventId);
+      allow create: if isOrganizer(request.resource.data.eventId);
+      allow update, delete: if isOrganizer(resource.data.eventId);
+    }
+
+    match /profiles/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+
+      match /connections/{connectionId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    match /users/{userId}/myProgram/{activityId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/alertState/{announcementId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/joinedEvents/{eventId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // The event creator may inspect the matching collaborator entry to preserve attendee access.
+      allow get: if request.auth != null
+        && eventCreator(eventId) == request.auth.uid
+        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId));
+      // Keep this scoped to a collaborator entry for the event identified by this document path.
+      allow update: if request.auth != null
+        && eventCreator(eventId) == request.auth.uid
+        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId))
+        && resource.data.eventId == eventId
+        && resource.data.isCollaborator == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isCollaborator'])
+        && request.resource.data.isCollaborator == false;
+      allow delete: if request.auth != null
+        && eventCreator(eventId) == request.auth.uid
+        && resource.data.eventId == eventId
+        && resource.data.isCollaborator == true;
+    }
+
+    match /adminCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.organizerId == request.auth.uid
+        && isOrganizer(request.resource.data.eventId);
+      allow list, delete: if request.auth != null
+        && resource.data.organizerId == request.auth.uid;
+    }
+  }
+}

@@ -129,6 +129,7 @@ private const val MAX_ZOOM = 6f
 @Composable
 fun OrganizerProfileScreen(
     onSignOut: () -> Unit,
+    onDirtyChange: (Boolean) -> Unit = {},
     vm: ProfileViewModel = viewModel()
 ) {
     val profile by vm.profile.collectAsState()
@@ -146,9 +147,12 @@ fun OrganizerProfileScreen(
     var github by rememberSaveable(profile) { mutableStateOf(profile.github) }
     var photo by rememberSaveable(profile) { mutableStateOf(profile.photo) }
 
+    var isEditing by rememberSaveable { mutableStateOf(false) }
     var showEmailDialog by rememberSaveable { mutableStateOf(false) }
     var showPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var showConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showUnsavedDialog by rememberSaveable { mutableStateOf(false) }
+    var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
     var cropUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val edited = UserProfile(
@@ -162,6 +166,7 @@ fun OrganizerProfileScreen(
         photo = photo
     )
     val dirty = edited != profile
+    LaunchedEffect(dirty) { onDirtyChange(dirty) }
 
     // Only fields the user actually edited are validated, so an old empty or invalid value
     // elsewhere on the profile doesn't block saving something unrelated (e.g. a photo).
@@ -234,7 +239,7 @@ fun OrganizerProfileScreen(
                                 if (photoImage == null) Modifier.stitched(Accent.copy(alpha = 0.7f), corner = 46.dp, inset = 5.dp)
                                 else Modifier
                             )
-                            .clickable(onClickLabel = "Change profile photo", role = Role.Button) { launchPicker() },
+                            .clickable(enabled = isEditing, onClickLabel = "Change profile photo", role = Role.Button) { launchPicker() },
                         contentAlignment = Alignment.Center
                     ) {
                         if (photoImage != null) {
@@ -248,21 +253,22 @@ fun OrganizerProfileScreen(
                             Text(initials, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
                         }
                     }
-                    // Edit badge
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(Rose.mid)
-                            .border(1.dp, Rose.deep, CircleShape)
-                            .clickable(onClickLabel = "Change profile photo", role = Role.Button) { launchPicker() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
+                    if (isEditing) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Rose.mid)
+                                .border(1.dp, Rose.deep, CircleShape)
+                                .clickable(onClickLabel = "Change profile photo", role = Role.Button) { launchPicker() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
-                if (photo.isNotEmpty()) {
+                if (photo.isNotEmpty() && isEditing) {
                     TextButton(onClick = { photo = "" }) {
                         Text("Remove photo", color = InkSoft, fontWeight = FontWeight.Bold)
                     }
@@ -279,6 +285,16 @@ fun OrganizerProfileScreen(
                 if (profile.username.isNotBlank()) {
                     Text("@${profile.username}", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
                 }
+                OutlinedButton(
+                    onClick = {
+                        if (!isEditing) isEditing = true
+                        else if (dirty) showUnsavedDialog = true else isEditing = false
+                    },
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(if (isEditing) "Done" else "Edit profile", color = Ink, fontWeight = FontWeight.Bold)
+                }
             }
 
             if (loadError != null) {
@@ -290,7 +306,7 @@ fun OrganizerProfileScreen(
             } else {
                 // ── About me ─────────────────────────────────────────────
                 CollapsibleFolder(
-                    label = "About me ♡",
+                    label = "About me",
                     tone = Rose,
                     hasError = firstNameError != null || usernameError != null
                 ) {
@@ -304,15 +320,17 @@ fun OrganizerProfileScreen(
                             firstName, { firstName = it }, "First name",
                             modifier = Modifier.weight(1f),
                             error = firstNameError,
-                            capitalization = KeyboardCapitalization.Words
+                            capitalization = KeyboardCapitalization.Words,
+                            enabled = isEditing
                         )
                         JournalField(
                             lastName, { lastName = it }, "Last name",
                             modifier = Modifier.weight(1f),
-                            capitalization = KeyboardCapitalization.Words
+                            capitalization = KeyboardCapitalization.Words,
+                            enabled = isEditing
                         )
                     }
-                    JournalField(username, { username = it }, "Username", error = usernameError)
+                    JournalField(username, { username = it }, "Username", error = usernameError, enabled = isEditing)
                 }
             }
 
@@ -331,14 +349,14 @@ fun OrganizerProfileScreen(
 
             // ── Sign out ─────────────────────────────────────────────────
             OutlinedButton(
-                onClick = onSignOut,
+                onClick = { showSignOutDialog = true },
                 modifier = Modifier.fillMaxWidth(),
                 border = androidx.compose.foundation.BorderStroke(1.5.dp, Accent)
             ) { Text("Sign out", color = Ink, fontWeight = FontWeight.Bold) }
         }
 
         // ── Save bar, only while there are unsaved changes ───────────────
-        AnimatedVisibility(visible = dirty, modifier = Modifier.align(Alignment.BottomCenter)) {
+        AnimatedVisibility(visible = dirty && isEditing, modifier = Modifier.align(Alignment.BottomCenter)) {
             val shape = RoundedCornerShape(20.dp)
             Row(
                 Modifier
@@ -352,14 +370,7 @@ fun OrganizerProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                TextButton(
-                    onClick = {
-                        firstName = profile.firstName; lastName = profile.lastName; username = profile.username
-                        linkedin = profile.linkedin; instagram = profile.instagram
-                        facebook = profile.facebook; github = profile.github
-                        photo = profile.photo
-                    }
-                ) { Text("Discard", color = InkSoft, fontWeight = FontWeight.Bold) }
+                Text("Save your edits before leaving this page.", modifier = Modifier.weight(1f), color = InkSoft, style = MaterialTheme.typography.bodySmall)
                 Button(
                     onClick = { showConfirmDialog = true },
                     enabled = canSave,
@@ -408,14 +419,47 @@ fun OrganizerProfileScreen(
                 TextButton(
                     onClick = {
                         showConfirmDialog = false
-                        vm.saveProfile(edited) { toast(it) }
-                        toast("Profile saved")
+                        vm.saveProfile(edited) { error ->
+                            if (error == null) {
+                                isEditing = false
+                                toast("Profile saved")
+                            } else toast(error)
+                        }
                     }
                 ) { Text("Save", color = Ink, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showConfirmDialog = false }) { Text("Cancel", color = InkSoft) }
             }
+        )
+    }
+
+    if (showUnsavedDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedDialog = false },
+            containerColor = Cream,
+            title = { Text("Save before leaving edit mode?", color = Ink, fontWeight = FontWeight.ExtraBold) },
+            text = { Text("Your profile has unsaved changes. Save them before leaving edit mode.", color = InkSoft) },
+            confirmButton = {
+                TextButton(onClick = { showUnsavedDialog = false; showConfirmDialog = true }) {
+                    Text("Save changes", color = Ink, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showUnsavedDialog = false }) { Text("Keep editing", color = InkSoft) } }
+        )
+    }
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            containerColor = Cream,
+            title = { Text("Sign out?", color = Ink, fontWeight = FontWeight.ExtraBold) },
+            text = { Text(if (dirty) "Save your profile changes before signing out." else "You can sign back in at any time.", color = InkSoft) },
+            confirmButton = {
+                TextButton(onClick = { if (!dirty) onSignOut() else showSignOutDialog = false }) {
+                    Text(if (dirty) "Stay and save" else "Sign out", color = Ink, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel", color = InkSoft) } }
         )
     }
 
@@ -509,15 +553,19 @@ private fun CollapsibleFolder(
 private fun journalFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Ink,
     unfocusedTextColor = Ink,
+    disabledTextColor = Ink,
     errorTextColor = Ink,
     focusedContainerColor = Color.White.copy(alpha = 0.8f),
     unfocusedContainerColor = Color.White.copy(alpha = 0.65f),
+    disabledContainerColor = Color.White.copy(alpha = 0.65f),
     errorContainerColor = Color.White.copy(alpha = 0.8f),
     focusedBorderColor = Accent,
     unfocusedBorderColor = Rose.deep,
+    disabledBorderColor = Rose.deep,
     errorBorderColor = Accent,
     focusedLabelColor = InkSoft,
     unfocusedLabelColor = InkSoft,
+    disabledLabelColor = InkSoft,
     errorLabelColor = InkSoft,
     cursorColor = Ink,
     errorCursorColor = Ink,
@@ -536,7 +584,8 @@ private fun JournalField(
     error: String? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
-    password: Boolean = false
+    password: Boolean = false,
+    enabled: Boolean = true
 ) {
     Column(modifier.fillMaxWidth()) {
         if (title != null) {
@@ -554,6 +603,7 @@ private fun JournalField(
             label = label?.let { { Text(it) } },
             placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             isError = error != null,
+            enabled = enabled,
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             colors = journalFieldColors(),

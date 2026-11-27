@@ -63,13 +63,37 @@ class EventCodeViewModel : ViewModel() {
         if (_busy.value) return
         _busy.value = true
         _error.value = null
-        tryCreate(eventId, uid, _code.value, 0)
+
+        db.collection("events").document(eventId).get()
+            .addOnSuccessListener { event ->
+                if (!event.exists()) {
+                    _error.value = "Couldn't find this event."
+                    _busy.value = false
+                    return@addOnSuccessListener
+                }
+                val eventDetails = mapOf(
+                    "eventName" to event.getString("name").orEmpty(),
+                    "eventVenue" to event.getString("venue").orEmpty(),
+                    "eventDate" to event.getTimestamp("date")
+                )
+                tryCreate(eventId, uid, _code.value, 0, eventDetails)
+            }
+            .addOnFailureListener {
+                _error.value = "Couldn't load this event to create a join code."
+                _busy.value = false
+            }
     }
 
-    private fun tryCreate(eventId: String, uid: String, oldCode: String?, attempt: Int) {
+    private fun tryCreate(
+        eventId: String,
+        uid: String,
+        oldCode: String?,
+        attempt: Int,
+        eventDetails: Map<String, Any?>
+    ) {
         val code = CodeGen.next()
         db.collection("eventCodes").document(code)
-            .set(mapOf("eventId" to eventId, "organizerId" to uid))
+            .set(eventDetails + mapOf("eventId" to eventId, "organizerId" to uid))
             .addOnSuccessListener {
                 db.collection("events").document(eventId).update("joinCode", code)
                     .addOnSuccessListener {
@@ -82,9 +106,9 @@ class EventCodeViewModel : ViewModel() {
                     }
             }
             .addOnFailureListener {
-                // A collision with an existing code is denied by the rules, so try another
+                // A collision with an existing code is denied by the rules, so try another.
                 if (attempt < 3) {
-                    tryCreate(eventId, uid, oldCode, attempt + 1)
+                    tryCreate(eventId, uid, oldCode, attempt + 1, eventDetails)
                 } else {
                     _error.value = "Couldn't create a code. Check that this event's organizerId is your UID."
                     _busy.value = false
