@@ -1,10 +1,14 @@
 package com.example.meeticulous.viewmodel
 
 import androidx.lifecycle.ViewModel
+import com.google.firebase.auth.FirebaseAuth
 import com.example.meeticulous.data.EventActivity
 import com.example.meeticulous.data.EventInfo
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,6 +167,117 @@ class EventProgramViewModel : ViewModel() {
                 .addOnSuccessListener { succeed() }
                 .addOnFailureListener { fail(it) }
         }
+    }
+
+    /** Deletes an event and its event-scoped data. The creator check is enforced by Firestore too. */
+    fun deleteEvent(eventId: String, onResult: (String?) -> Unit) {
+        if (_busy.value) return
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: return onResult("Sign in to delete this event.")
+        _busy.value = true
+        _error.value = null
+        val eventRef = db.collection("events").document(eventId)
+        eventRef.get()
+            .addOnSuccessListener { event ->
+                if (!event.exists() || event.getString("organizerId") != uid) {
+                    _busy.value = false
+                    onResult("Only the event creator can delete this event.")
+                    return@addOnSuccessListener
+                }
+
+                val reads = listOf(
+                    db.collection("activities").whereEqualTo("eventId", eventId).get(),
+                    db.collection("announcements").whereEqualTo("eventId", eventId).get(),
+                    eventRef.collection("members").get(),
+                    eventRef.collection("admins").get(),
+                    db.collection("adminCodes")
+                        .whereEqualTo("eventId", eventId)
+                        .get()
+                )
+                Tasks.whenAllSuccess<Any>(reads)
+                    .addOnSuccessListener { snapshots ->
+                        val activities = (snapshots[0] as QuerySnapshot).documents
+                        val announcements = (snapshots[1] as QuerySnapshot).documents
+                        val members = (snapshots[2] as QuerySnapshot).documents
+                        val admins = (snapshots[3] as QuerySnapshot).documents
+                        val adminCodes = (snapshots[4] as QuerySnapshot).documents
+                        val participantIds = (members.map { it.id } + admins.map { it.id }).distinct()
+                        val joinedReads = participantIds.map { participantId ->
+                            db.collection("users").document(participantId)
+                                .collection("joinedEvents").document(eventId).get()
+                        }
+
+                        val afterJoinedReads: (List<com.google.firebase.firestore.DocumentSnapshot>) -> Unit = { joinedSnapshots ->
+                            val joinedRefs = joinedSnapshots.filter { it.exists() }.map { it.reference }
+                            commitDeleteBatches(joinedRefs, 0) { joinedError ->
+                                if (joinedError != null) {
+                                    _busy.value = false
+                                    onResult(joinedError)
+                                } else {
+                                    val refs = buildList {
+                                        activities.forEach { add(it.reference) }
+                                        announcements.forEach { add(it.reference) }
+                                        members.forEach { add(it.reference) }
+                                        admins.forEach { add(it.reference) }
+                                        adminCodes.forEach { add(it.reference) }
+                                        event.getString("joinCode")?.takeIf { it.isNotBlank() }?.let {
+                                            add(db.collection("eventCodes").document(it))
+                                        }
+                                        add(eventRef)
+                                    }.distinctBy(DocumentReference::getPath)
+                                    commitDeleteBatches(refs, 0) { deleteError ->
+                                        _busy.value = false
+                                        if (deleteError == null) {
+                                            listener?.remove()
+                                            listener = null
+                                            eventListener?.remove()
+                                            eventListener = null
+                                            attachedId = null
+                                            _activities.value = emptyList()
+                                            _eventDate.value = null
+                                            _eventInfo.value = null
+                                            _error.value = null
+                                        }
+                                        onResult(deleteError)
+                                    }
+                                }
+                            }
+                        }
+
+                        if (joinedReads.isEmpty()) {
+                            afterJoinedReads(emptyList())
+                        } else {
+                            Tasks.whenAllSuccess<com.google.firebase.firestore.DocumentSnapshot>(joinedReads)
+                                .addOnSuccessListener(afterJoinedReads)
+                                .addOnFailureListener {
+                                    _busy.value = false
+                                    onResult(it.localizedMessage ?: "Couldn't load event memberships.")
+                                }
+                        }
+                    }
+                    .addOnFailureListener {
+                        _busy.value = false
+                        onResult(it.localizedMessage ?: "Couldn't load the event data to delete it.")
+                    }
+            }
+            .addOnFailureListener {
+                _busy.value = false
+                onResult(it.localizedMessage ?: "Couldn't verify the event creator.")
+            }
+    }
+
+    private fun commitDeleteBatches(
+        refs: List<DocumentReference>,
+        startIndex: Int,
+        onResult: (String?) -> Unit
+    ) {
+        if (startIndex >= refs.size) return onResult(null)
+        val chunk = refs.drop(startIndex).take(400)
+        val batch = db.batch()
+        chunk.forEach(batch::delete)
+        batch.commit()
+            .addOnSuccessListener { commitDeleteBatches(refs, startIndex + chunk.size, onResult) }
+            .addOnFailureListener { onResult(it.localizedMessage ?: "Couldn't remove all event data.") }
     }
 
     fun delete(activity: EventActivity, onResult: (String?) -> Unit) {

@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -230,7 +230,10 @@ private fun FullProgramContent(
     val labelFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         error?.let { NoticeBanner(it, Rose, icon = Icons.Default.Warning) }
 
         when {
@@ -277,19 +280,16 @@ private fun FullProgramContent(
                     val groups = remember(visible) {
                         visible.groupBy { it.startMillis?.let(::dayStartOf) ?: NO_DATE }
                     }
-                    LazyColumn(
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 28.dp, end = 14.dp, top = 8.dp, bottom = 16.dp),
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 28.dp, end = 14.dp, top = 8.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         groups.forEach { (day, list) ->
-                            item(key = "day-$day") {
-                                DateTag(
-                                    label = if (day == NO_DATE) "Date to be announced" else labelFormat.format(Date(day)),
-                                    count = list.size
-                                )
-                            }
-                            items(list, key = { it.id }) { a ->
+                            DateTag(
+                                label = if (day == NO_DATE) "Date to be announced" else labelFormat.format(Date(day)),
+                                count = list.size
+                            )
+                            list.forEach { a ->
                                 ActivityCard(
                                     activity = a,
                                     status = a.statusAt(now),
