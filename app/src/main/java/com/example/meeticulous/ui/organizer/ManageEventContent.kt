@@ -37,22 +37,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,7 +96,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Date
 import java.util.Locale
@@ -117,7 +112,7 @@ private val Rose = JournalPalette.Rose
 private val Plum = JournalPalette.Plum
 
 private data class EditorState(val existing: EventActivity?)
-private enum class Picker { StartDate, StartTime, EndDate, EndTime }
+private enum class Picker { StartTime, EndTime }
 
 /**
  * Body of the "Manage event" page (called from OrganizerHomeScreen). Shows the user and admin
@@ -154,6 +149,7 @@ private fun ManageEventBody(
     LaunchedEffect(eventId) { vm.attach(eventId) }
 
     val activities by vm.activities.collectAsState()
+    val eventDate by vm.eventDate.collectAsState()
     val loadError by vm.error.collectAsState()
     val busy by vm.busy.collectAsState()
     val userCode by userCodeVm.code.collectAsState()
@@ -221,7 +217,8 @@ private fun ManageEventBody(
                     adminCode = adminCode,
                     userBusy = userBusy,
                     adminBusy = adminBusy,
-                    errors = listOfNotNull(userCodeError, adminCodeError),
+                    showAdminCode = isCreator,
+                    errors = listOfNotNull(userCodeError, adminCodeError.takeIf { isCreator }),
                     onCopyUser = { userCode?.let { copyCode(it, "User code copied") } },
                     onCopyAdmin = { adminCode?.let { copyCode(it, "Admin code copied") } },
                     onNewUser = { if (userCode == null) userCodeVm.generate() else pendingRegen = "user" },
@@ -351,6 +348,7 @@ private fun ManageEventBody(
     editor?.let { st ->
         ActivityEditorDialog(
             existing = st.existing,
+            eventDate = eventDate,
             onDismiss = { if (!busy) editor = null },
             onSave = { draft -> pendingSave = draft },
             onDelete = st.existing?.let { ex -> { pendingDelete = ex } }
@@ -619,6 +617,7 @@ private fun EventCodesCard(
     adminCode: String?,
     userBusy: Boolean,
     adminBusy: Boolean,
+    showAdminCode: Boolean,
     errors: List<String>,
     onCopyUser: () -> Unit,
     onCopyAdmin: () -> Unit,
@@ -636,8 +635,10 @@ private fun EventCodesCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         CodeLine("User event code", userCode, userBusy, onCopyUser, onNewUser)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Title.copy(alpha = 0.15f)))
-        CodeLine("Admin event code", adminCode, adminBusy, onCopyAdmin, onNewAdmin)
+        if (showAdminCode) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Title.copy(alpha = 0.15f)))
+            CodeLine("Admin event code", adminCode, adminBusy, onCopyAdmin, onNewAdmin)
+        }
         errors.forEach {
             Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = JournalPalette.Accent)
         }
@@ -695,6 +696,7 @@ private fun SmallPill(label: String, filled: Boolean, onClick: () -> Unit, enabl
 @Composable
 private fun ActivityEditorDialog(
     existing: EventActivity?,
+    eventDate: LocalDate?,
     onDismiss: () -> Unit,
     onSave: (ActivityDraft) -> Unit,
     onDelete: (() -> Unit)?
@@ -704,14 +706,16 @@ private fun ActivityEditorDialog(
     var description by remember { mutableStateOf(existing?.description.orEmpty()) }
     var venue by remember { mutableStateOf(existing?.venue.orEmpty()) }
     var speaker by remember { mutableStateOf(existing?.speaker.orEmpty()) }
-    var start by remember { mutableStateOf(existing?.startTime?.toDate()?.time) }
-    var end by remember { mutableStateOf(existing?.endTime?.toDate()?.time) }
+    val defaultStart = eventDate?.atTime(9, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
+    val defaultEnd = eventDate?.atTime(10, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
+    var start by remember(existing, eventDate) { mutableStateOf(existing?.startTime?.toDate()?.time ?: defaultStart) }
+    var end by remember(existing, eventDate) { mutableStateOf(existing?.endTime?.toDate()?.time ?: defaultEnd) }
     var picker by remember { mutableStateOf<Picker?>(null) }
     var triedSave by remember { mutableStateOf(false) }
 
     val original = remember(existing) { existing?.let { it.startTime?.toDate()?.time to it.endTime?.toDate()?.time } }
     val isPast = (original?.first ?: Long.MAX_VALUE) < System.currentTimeMillis()
-    val scheduleError = ScheduleRules.validate(start, end, original)
+    val scheduleError = ScheduleRules.validate(start, end, original, eventDate = eventDate)
     val showScheduleError = scheduleError != null && ((start != null && end != null) || triedSave)
 
     // Anything different from what the editor opened with counts as an unsaved change.
@@ -731,7 +735,6 @@ private fun ActivityEditorDialog(
         }
     }
 
-    fun dateOf(ms: Long?): LocalDate? = ms?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
     fun timeOf(ms: Long?): LocalTime? = ms?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalTime().withSecond(0).withNano(0) }
     fun millis(d: LocalDate, t: LocalTime): Long = d.atTime(t).atZone(zone).toInstant().toEpochMilli()
     val hour = 3_600_000L
@@ -789,12 +792,12 @@ private fun ActivityEditorDialog(
 
                 Text("Starts", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Title)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PickerChip(dateOf(start)?.format(dateText) ?: "Pick a date", Modifier.weight(1.3f)) { picker = Picker.StartDate }
+                    PickerChip(eventDate?.format(dateText) ?: "Loading event date…", Modifier.weight(1.3f), onClick = null)
                     PickerChip(timeOf(start)?.format(timeText) ?: "Pick a time", Modifier.weight(1f)) { picker = Picker.StartTime }
                 }
                 Text("Ends", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Title)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PickerChip(dateOf(end)?.format(dateText) ?: "Pick a date", Modifier.weight(1.3f)) { picker = Picker.EndDate }
+                    PickerChip(eventDate?.format(dateText) ?: "Loading event date…", Modifier.weight(1.3f), onClick = null)
                     PickerChip(timeOf(end)?.format(timeText) ?: "Pick a time", Modifier.weight(1f)) { picker = Picker.EndTime }
                 }
                 if (isPast && existing != null) {
@@ -847,36 +850,17 @@ private fun ActivityEditorDialog(
     }
 
     when (picker) {
-        Picker.StartDate -> DatePickDialog(dateOf(start), minDate = today,
-            onPick = { d ->
-                val newStart = millis(d, timeOf(start) ?: LocalTime.of(9, 0))
-                start = newStart
-                val e = end
-                end = when {
-                    e == null -> newStart + hour
-                    dateOf(e)!!.isBefore(d) -> millis(d, timeOf(e)!!)
-                    else -> e
-                }
-                picker = null
-            }, onDismiss = { picker = null })
-
         Picker.StartTime -> TimePickDialog(timeOf(start) ?: LocalTime.of(9, 0),
             onPick = { t ->
-                val newStart = millis(dateOf(start) ?: today, t)
+                val newStart = millis(eventDate ?: today, t)
                 start = newStart
                 if (end == null) end = newStart + hour
                 picker = null
             }, onDismiss = { picker = null })
 
-        Picker.EndDate -> DatePickDialog(dateOf(end), minDate = dateOf(start)?.takeIf { it.isAfter(today) } ?: today,
-            onPick = { d ->
-                end = millis(d, timeOf(end) ?: timeOf(start)?.plusHours(1) ?: LocalTime.of(10, 0))
-                picker = null
-            }, onDismiss = { picker = null })
-
         Picker.EndTime -> TimePickDialog(timeOf(end) ?: timeOf(start)?.plusHours(1) ?: LocalTime.of(10, 0),
             onPick = { t ->
-                end = millis(dateOf(end) ?: dateOf(start) ?: today, t)
+                end = millis(eventDate ?: today, t)
                 picker = null
             }, onDismiss = { picker = null })
 
@@ -896,7 +880,7 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun PickerChip(text: String, modifier: Modifier, onClick: () -> Unit) {
+private fun PickerChip(text: String, modifier: Modifier, onClick: (() -> Unit)?) {
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier
@@ -904,38 +888,10 @@ private fun PickerChip(text: String, modifier: Modifier, onClick: () -> Unit) {
             .clip(shape)
             .background(Cream)
             .border(1.dp, Plum.deep.copy(alpha = 0.45f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = onClick != null, role = Role.Button) { onClick?.invoke() }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart
     ) { Text(text, style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1) }
-}
-
-/** Dates before [minDate] are greyed out and can't be chosen. */
-@Composable
-private fun DatePickDialog(initial: LocalDate?, minDate: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val minUtc = remember(minDate) { minDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initial?.takeIf { !it.isBefore(minDate) }
-            ?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        selectableDates = remember(minUtc) {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= minUtc
-                override fun isSelectableYear(year: Int) = year >= minDate.year
-            }
-        }
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                enabled = state.selectedDateMillis != null,
-                onClick = {
-                    state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                }
-            ) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    ) { DatePicker(state = state) }
 }
 
 @Composable

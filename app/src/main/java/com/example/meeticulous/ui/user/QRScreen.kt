@@ -173,7 +173,7 @@ fun QRScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Column(Modifier.padding(horizontal = 4.dp)) {
-                Text("Connect ✧", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
+                Text("Connect", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Ink)
                 Text("Share your card and collect attendees.", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
             }
 

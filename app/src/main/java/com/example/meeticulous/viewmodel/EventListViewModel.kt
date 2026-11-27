@@ -23,6 +23,9 @@ class EventListViewModel : ViewModel() {
     private val _owned = MutableStateFlow<List<EventInfo>>(emptyList())
     val owned: StateFlow<List<EventInfo>> = _owned.asStateFlow()
 
+    private val _collaborated = MutableStateFlow<List<EventInfo>>(emptyList())
+    val collaborated: StateFlow<List<EventInfo>> = _collaborated.asStateFlow()
+
     private val _joined = MutableStateFlow<List<JoinedEvent>>(emptyList())
     val joined: StateFlow<List<JoinedEvent>> = _joined.asStateFlow()
 
@@ -42,14 +45,29 @@ class EventListViewModel : ViewModel() {
         listeners += db.collection("users").document(uid).collection("joinedEvents")
             .addSnapshotListener { snap, e ->
                 if (e != null) return@addSnapshotListener
-                _joined.value = snap?.documents?.map { d ->
-                    JoinedEvent(
-                        eventId = d.id,
-                        name = d.getString("name").orEmpty(),
-                        venue = d.getString("venue").orEmpty(),
-                        dateMillis = d.getTimestamp("date")?.toDate()?.time
-                    )
-                }?.sortedBy { it.dateMillis ?: Long.MAX_VALUE } ?: emptyList()
+                val entries = snap?.documents.orEmpty()
+                _collaborated.value = entries
+                    .filter { it.getBoolean("isCollaborator") == true }
+                    .map { d ->
+                        EventInfo(
+                            id = d.getString("eventId") ?: d.id,
+                            name = d.getString("name").orEmpty(),
+                            venue = d.getString("venue").orEmpty(),
+                            date = d.getTimestamp("date")
+                        )
+                    }
+                    .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+                _joined.value = entries
+                    .filter { it.getBoolean("isCollaborator") != true }
+                    .map { d ->
+                        JoinedEvent(
+                            eventId = d.id,
+                            name = d.getString("name").orEmpty(),
+                            venue = d.getString("venue").orEmpty(),
+                            dateMillis = d.getTimestamp("date")?.toDate()?.time
+                        )
+                    }
+                    .sortedBy { it.dateMillis ?: Long.MAX_VALUE }
                 SessionState.setJoined(_joined.value)
             }
     }
@@ -58,6 +76,7 @@ class EventListViewModel : ViewModel() {
         listeners.forEach { it.remove() }
         listeners.clear()
         _owned.value = emptyList()
+        _collaborated.value = emptyList()
         _joined.value = emptyList()
         SessionState.clearJoined()
     }
