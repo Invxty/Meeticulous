@@ -104,10 +104,14 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     val context = LocalContext.current
     var profileHasUnsavedChanges by rememberSaveable { mutableStateOf(false) }
     var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingProfileNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var discardProfileEdits by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun guardedNavigation(action: () -> Unit) {
-        if (profileHasUnsavedChanges) showUnsavedChangesDialog = true else action()
+        if (profileHasUnsavedChanges) {
+            pendingProfileNavigation = action
+            showUnsavedChangesDialog = true
+        } else action()
     }
-    BackHandler(enabled = profileHasUnsavedChanges) { showUnsavedChangesDialog = true }
 
     // Which side of the app is showing: the pending sign-in choice, else the saved one.
     val pending by SessionState.pendingOrganizer.collectAsState()
@@ -132,6 +136,9 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             popUpTo("Home")
             launchSingleTop = true
         }
+    }
+    BackHandler(enabled = current == "Profile" && !showUnsavedChangesDialog) {
+        guardedNavigation { goHome() }
     }
     fun openEvents() = guardedNavigation { navController.navigate(EVENTS) { launchSingleTop = true } }
 
@@ -219,8 +226,15 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                         }
                     }
                     Box(Modifier.weight(1f)) {
-                        if (organizerSide) OrganizerProfileScreen(onSignOut = onSignOut, onDirtyChange = { profileHasUnsavedChanges = it })
-                        else ProfileScreen(onSignOut = onSignOut, onDirtyChange = { profileHasUnsavedChanges = it })
+                        if (organizerSide) OrganizerProfileScreen(
+                            onSignOut = onSignOut,
+                            onDirtyChange = { profileHasUnsavedChanges = it },
+                            onRegisterDiscardAction = { discardProfileEdits = it }
+                        ) else ProfileScreen(
+                            onSignOut = onSignOut,
+                            onDirtyChange = { profileHasUnsavedChanges = it },
+                            onRegisterDiscardAction = { discardProfileEdits = it }
+                        )
                     }
                 }
             }
@@ -285,13 +299,46 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     }
     if (showUnsavedChangesDialog) {
         AlertDialog(
-            onDismissRequest = { showUnsavedChangesDialog = false },
+            onDismissRequest = {
+                showUnsavedChangesDialog = false
+                pendingProfileNavigation = null
+            },
             containerColor = JournalPalette.Cream,
             title = { Text("Save your profile first?", color = JournalPalette.Title, fontWeight = FontWeight.ExtraBold) },
             text = { Text("You have profile changes that haven't been saved. Save them before leaving this page.", color = JournalPalette.InkSoft) },
             confirmButton = {
-                TextButton(onClick = { showUnsavedChangesDialog = false }) {
-                    Text("Stay and save", color = JournalPalette.Title, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        showUnsavedChangesDialog = false
+                        pendingProfileNavigation = null
+                    }) {
+                        Text("Save changes", color = JournalPalette.Title, fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = {
+                        discardProfileEdits?.invoke()
+                        profileHasUnsavedChanges = false
+                        showUnsavedChangesDialog = false
+                        val continueNavigation = pendingProfileNavigation
+                        pendingProfileNavigation = null
+                        continueNavigation?.invoke()
+                    }) {
+                        Text(
+                        "Discard changes",
+                        color = JournalPalette.Accent,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showUnsavedChangesDialog = false
+                    pendingProfileNavigation = null
+                }) {
+                    Text("Stay", color = JournalPalette.InkSoft)
                 }
             }
         )
@@ -460,10 +507,14 @@ private fun SignedInFlow(
     val context = LocalContext.current
     var profileHasUnsavedChanges by rememberSaveable { mutableStateOf(false) }
     var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingProfileNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var discardProfileEdits by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun guardedNavigation(action: () -> Unit) {
-        if (profileHasUnsavedChanges) showUnsavedChangesDialog = true else action()
+        if (profileHasUnsavedChanges) {
+            pendingProfileNavigation = action
+            showUnsavedChangesDialog = true
+        } else action()
     }
-    BackHandler(enabled = profileHasUnsavedChanges) { showUnsavedChangesDialog = true }
 
     DisposableEffect(uid) {
         eventsVm.start()

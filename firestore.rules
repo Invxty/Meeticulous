@@ -105,22 +105,10 @@ service cloud.firestore {
 
     match /users/{userId}/joinedEvents/{eventId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      // The event creator may inspect the matching collaborator entry to preserve attendee access.
-      allow get: if request.auth != null
-        && eventCreator(eventId) == request.auth.uid
-        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId));
-      // Keep this scoped to a collaborator entry for the event identified by this document path.
-      allow update: if request.auth != null
-        && eventCreator(eventId) == request.auth.uid
-        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId))
-        && resource.data.eventId == eventId
-        && resource.data.isCollaborator == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isCollaborator'])
-        && request.resource.data.isCollaborator == false;
+      // Event creators can remove a current collaborator's matching event-list entry.
       allow delete: if request.auth != null
         && eventCreator(eventId) == request.auth.uid
-        && resource.data.eventId == eventId
-        && resource.data.isCollaborator == true;
+        && exists(/databases/$(database)/documents/events/$(eventId)/admins/$(userId));
     }
 
     match /adminCodes/{code} {
