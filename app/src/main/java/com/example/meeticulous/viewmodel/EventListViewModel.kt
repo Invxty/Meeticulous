@@ -30,6 +30,9 @@ class EventListViewModel : ViewModel() {
     val joined: StateFlow<List<JoinedEvent>> = _joined.asStateFlow()
 
     private val listeners = mutableListOf<ListenerRegistration>()
+    private val joinedEventListeners = mutableMapOf<String, ListenerRegistration>()
+    private val missingEventIds = mutableSetOf<String>()
+    private var joinedEntries = emptyList<com.google.firebase.firestore.DocumentSnapshot>()
 
     fun start() {
         if (listeners.isNotEmpty()) return
@@ -38,41 +41,104 @@ class EventListViewModel : ViewModel() {
         listeners += db.collection("events").whereEqualTo("organizerId", uid)
             .addSnapshotListener { snap, e ->
                 if (e != null) return@addSnapshotListener
-                _owned.value = (snap?.toObjects(EventInfo::class.java) ?: emptyList())
+                val previousOwnedIds = _owned.value.mapTo(mutableSetOf()) { it.id }
+                val owned = (snap?.toObjects(EventInfo::class.java) ?: emptyList())
                     .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+                _owned.value = owned
+                val managedId = SessionState.managedEventId.value
+                if (managedId != null && managedId in previousOwnedIds && owned.none { it.id == managedId }) {
+                    SessionState.manageEvent(null)
+                }
             }
 
         listeners += db.collection("users").document(uid).collection("joinedEvents")
             .addSnapshotListener { snap, e ->
                 if (e != null) return@addSnapshotListener
-                val entries = snap?.documents.orEmpty()
-                _collaborated.value = entries
-                    .filter { it.getBoolean("isCollaborator") == true }
-                    .map { d ->
-                        EventInfo(
-                            id = d.getString("eventId") ?: d.id,
-                            name = d.getString("name").orEmpty(),
-                            venue = d.getString("venue").orEmpty(),
-                            date = d.getTimestamp("date")
-                        )
+                joinedEntries = snap?.documents.orEmpty()
+                val eventIds = joinedEntries.mapTo(mutableSetOf()) { it.getString("eventId") ?: it.id }
+
+                (joinedEventListeners.keys - eventIds).forEach { eventId ->
+                    joinedEventListeners.remove(eventId)?.remove()
+                    missingEventIds.remove(eventId)
+                }
+
+                eventIds.forEach { eventId ->
+                    if (eventId !in joinedEventListeners) {
+                        joinedEventListeners[eventId] = db.collection("events").document(eventId)
+                            .addSnapshotListener { event, eventError ->
+                                if (joinedEntries.none { (it.getString("eventId") ?: it.id) == eventId }) {
+                                    return@addSnapshotListener
+                                }
+                                if (eventError != null) {
+                                    if (eventError.code ==
+                                        com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                    ) {
+                                        removeUnavailableJoinedEvent(eventId)
+                                    }
+                                    return@addSnapshotListener
+                                }
+
+                                if (event?.exists() == true) {
+                                    missingEventIds.remove(eventId)
+                                } else {
+                                    removeUnavailableJoinedEvent(eventId)
+                                    return@addSnapshotListener
+                                }
+                                val visibleEntries = joinedEntries.filter { entry ->
+                                    (entry.getString("eventId") ?: entry.id) !in missingEventIds
+                                }
+                                publishJoinedEntries(visibleEntries)
+                            }
                     }
-                    .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
-                _joined.value = entries
-                    .filter { entry ->
-                        entry.getBoolean("isAttendee") == true ||
-                            (entry.getBoolean("isAttendee") == null && entry.getBoolean("isCollaborator") != true)
-                    }
-                    .map { d ->
-                        JoinedEvent(
-                            eventId = d.id,
-                            name = d.getString("name").orEmpty(),
-                            venue = d.getString("venue").orEmpty(),
-                            dateMillis = d.getTimestamp("date")?.toDate()?.time
-                        )
-                    }
-                    .sortedBy { it.dateMillis ?: Long.MAX_VALUE }
-                SessionState.setJoined(_joined.value)
+                }
+
+                val visibleEntries = joinedEntries.filter { entry ->
+                    (entry.getString("eventId") ?: entry.id) !in missingEventIds
+                }
+                publishJoinedEntries(visibleEntries)
             }
+    }
+
+    private fun removeUnavailableJoinedEvent(eventId: String) {
+        missingEventIds.add(eventId)
+        joinedEntries.filter { (it.getString("eventId") ?: it.id) == eventId }
+            .forEach { it.reference.delete() }
+        if (SessionState.managedEventId.value == eventId && _owned.value.none { it.id == eventId }) {
+            SessionState.manageEvent(null)
+        }
+        val visibleEntries = joinedEntries.filter { entry ->
+            (entry.getString("eventId") ?: entry.id) !in missingEventIds
+        }
+        publishJoinedEntries(visibleEntries)
+    }
+
+    private fun publishJoinedEntries(entries: List<com.google.firebase.firestore.DocumentSnapshot>) {
+        _collaborated.value = entries
+            .filter { it.getBoolean("isCollaborator") == true }
+            .map { d ->
+                EventInfo(
+                    id = d.getString("eventId") ?: d.id,
+                    name = d.getString("name").orEmpty(),
+                    venue = d.getString("venue").orEmpty(),
+                    date = d.getTimestamp("date")
+                )
+            }
+            .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+        _joined.value = entries
+            .filter { entry ->
+                entry.getBoolean("isAttendee") == true ||
+                    (entry.getBoolean("isAttendee") == null && entry.getBoolean("isCollaborator") != true)
+            }
+            .map { d ->
+                JoinedEvent(
+                    eventId = d.getString("eventId") ?: d.id,
+                    name = d.getString("name").orEmpty(),
+                    venue = d.getString("venue").orEmpty(),
+                    dateMillis = d.getTimestamp("date")?.toDate()?.time
+                )
+            }
+            .sortedBy { it.dateMillis ?: Long.MAX_VALUE }
+        SessionState.setJoined(_joined.value)
     }
 
     fun leaveCollaboratedEvent(eventId: String, onResult: (String?) -> Unit) {
@@ -97,6 +163,10 @@ class EventListViewModel : ViewModel() {
     fun stop() {
         listeners.forEach { it.remove() }
         listeners.clear()
+        joinedEventListeners.values.forEach { it.remove() }
+        joinedEventListeners.clear()
+        missingEventIds.clear()
+        joinedEntries = emptyList()
         _owned.value = emptyList()
         _collaborated.value = emptyList()
         _joined.value = emptyList()

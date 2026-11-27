@@ -74,6 +74,8 @@ object SessionState {
 
     fun setJoined(list: List<JoinedEvent>) {
         _joined.value = list
+        val joinedIds = list.mapTo(mutableSetOf()) { it.eventId }
+        _selectedEventIds.value = _selectedEventIds.value.intersect(joinedIds)
         _joinedLoaded.value = true
     }
     fun clearJoined() {
