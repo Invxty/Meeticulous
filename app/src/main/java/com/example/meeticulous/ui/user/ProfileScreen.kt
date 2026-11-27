@@ -65,6 +65,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +131,7 @@ private const val MAX_ZOOM = 6f
 fun ProfileScreen(
     onSignOut: () -> Unit,
     onDirtyChange: (Boolean) -> Unit = {},
+    onRegisterDiscardAction: ((() -> Unit) -> Unit) = {},
     vm: ProfileViewModel = viewModel(),
 ) {
     val profile by vm.profile.collectAsState()
@@ -167,6 +169,20 @@ fun ProfileScreen(
     )
     val dirty = edited != profile
     LaunchedEffect(dirty) { onDirtyChange(dirty) }
+    SideEffect {
+        onRegisterDiscardAction {
+            firstName = profile.firstName
+            lastName = profile.lastName
+            username = profile.username
+            linkedin = profile.linkedin
+            instagram = profile.instagram
+            facebook = profile.facebook
+            github = profile.github
+            photo = profile.photo
+            isEditing = false
+            showUnsavedDialog = false
+        }
+    }
 
     // Only fields the user actually edited are validated, so an old empty or invalid value
     // elsewhere on the profile doesn't block saving something unrelated (e.g. a photo).
@@ -284,15 +300,14 @@ fun ProfileScreen(
                 if (profile.username.isNotBlank()) {
                     Text("@${profile.username}", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
                 }
-                OutlinedButton(
-                    onClick = {
-                        if (!isEditing) isEditing = true
-                        else if (dirty) showUnsavedDialog = true else isEditing = false
-                    },
-                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(if (isEditing) "Done" else "Edit profile", color = Ink, fontWeight = FontWeight.Bold)
+                if (!isEditing) {
+                    OutlinedButton(
+                        onClick = { isEditing = true },
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text("Edit profile", color = Ink, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -397,7 +412,6 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Save your edits before leaving this page.", modifier = Modifier.weight(1f), color = InkSoft, style = MaterialTheme.typography.bodySmall)
                 Button(
                     onClick = { showConfirmDialog = true },
                     enabled = canSave,
@@ -410,6 +424,19 @@ fun ProfileScreen(
                     ),
                     border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep)
                 ) { Text("Save changes", fontWeight = FontWeight.Bold) }
+                OutlinedButton(
+                    onClick = { showUnsavedDialog = true },
+                    modifier = Modifier.weight(1f),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Rose.deep),
+                    shape = RoundedCornerShape(50)
+                ) { Text(
+                    "Discard changes",
+                    color = Ink,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false
+                ) }
             }
         }
 
@@ -471,7 +498,27 @@ fun ProfileScreen(
                     Text("Save changes", color = Ink, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = { TextButton(onClick = { showUnsavedDialog = false }) { Text("Keep editing", color = InkSoft) } }
+            dismissButton = {
+                TextButton(onClick = {
+                    firstName = profile.firstName
+                    lastName = profile.lastName
+                    username = profile.username
+                    linkedin = profile.linkedin
+                    instagram = profile.instagram
+                    facebook = profile.facebook
+                    github = profile.github
+                    photo = profile.photo
+                    isEditing = false
+                    showUnsavedDialog = false
+                }) { Text(
+                    "Discard changes",
+                    color = Accent,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false
+                ) }
+            }
         )
     }
     if (showSignOutDialog) {
