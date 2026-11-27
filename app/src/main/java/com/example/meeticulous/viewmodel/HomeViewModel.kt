@@ -40,6 +40,11 @@ class HomeViewModel : ViewModel() {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         errors[eventId] = error.localizedMessage ?: "Could not load the event."
+                        if (error.code ==
+                            com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                        ) {
+                            eventsById.remove(eventId)
+                        }
                     } else {
                         errors.remove(eventId)
                         val event = snapshot?.toObject(EventInfo::class.java)
