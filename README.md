@@ -185,13 +185,6 @@ Meeticulous is a single-module Android project (`app`) that follows an <strong>M
 </p>
 
 <details>
-  <summary>System Architecture</summary>
-
-The app follows a Client–Backend-as-a-Service model. Compose screens observe state exposed by ViewModels, and the ViewModels read and write directly to Cloud Firestore and Firebase Authentication. Firestore Security Rules act as the server-side gatekeeper for every request.
-
-</details>
-
-<details>
   <summary>Project Diagram</summary>
 
 <pre>
