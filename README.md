@@ -397,13 +397,13 @@ To ensure **Meeticulous** builds and runs smoothly, please refer to the followin
   </tr>
   <tr>
     <td> <strong>🐏 RAM</strong> </td>
-    <td>8 GB</td>
-    <td>16 GB+</td>
+    <td>4 GB</td>
+    <td>8 GB+</td>
   </tr>
   <tr>
     <td> <strong>💿 Storage</strong> </td>
-    <td>10 GB (Android Studio, SDK, and emulator)</td>
-    <td>20 GB+ (For multiple emulator images)</td>
+    <td>500 MB (For the APK File)</td>
+    <td>500 MB </td>
   </tr>
   <tr>
     <td> <strong>⭐ Display</strong> </td>
@@ -515,92 +515,6 @@ firebase deploy --only firestore:rules
 </div>
 <br/>
 
-## 🍵 Implementation of Kotlin & Architecture Principles
-<div align="justify">
-
-Meeticulous applies clean-code and object-oriented principles in Kotlin to keep the code maintainable and scalable.
-
-### 🔒 Encapsulation
-
-Each ViewModel keeps its mutable state private and exposes only a read-only version to the UI. Screens can observe the state but can never change it directly, so every change goes through a controlled function.
-
-<details>
-  <summary> Code Example </summary>
-
-```kotlin
-object SessionState {
-    // Private and mutable: only SessionState can change it
-    private val _organizerMode = MutableStateFlow(false)
-
-    // Public and read-only: the UI can only observe it
-    val organizerMode: StateFlow<Boolean> = _organizerMode.asStateFlow()
-
-    fun switchOrganizerMode(context: Context, on: Boolean) {
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit { putBoolean(KEY_ORGANIZER, on) }
-        _organizerMode.value = on
-    }
-}
-```
-</details>
-
-### 🧬 Abstraction
-
-The UI never talks to Firebase on its own. Screens call simple ViewModel functions, while details such as code generation, collision retries, and validation stay hidden behind them. The `AdminCodeViewModel`, for example, reuses the same generation logic as the user code.
-
-<details>
-  <summary> Code Example </summary>
-
-```kotlin
-// A screen only needs to ask for a new code...
-Button(onClick = { codeViewModel.regenerate() }) {
-    Text("Generate new code")
-}
-
-// ...while the ViewModel hides how it is built, checked for
-// collisions, and stored, so old codes stop working automatically.
-```
-</details>
-
-### 🧩 Separation of Concerns (MVVM)
-
-The project is split into three layers with clear responsibilities.
-
-<details>
-  <summary> Layer Overview </summary>
-
-| Layer | Package | Responsibility |
-|-------|---------|----------------|
-| **Model** | `data` | Plain data classes that map to Firestore documents |
-| **ViewModel** | `viewmodel` | State, validation, and Firebase reads/writes |
-| **View** | `ui` | Jetpack Compose screens that display state |
-
-</details>
-
-### 🎭 Polymorphism (Role-Based UI)
-
-The same navigation shell serves both roles. Depending on the chosen side, each route renders either the attendee or the organizer version of a screen.
-
-<details>
-  <summary> Code Example </summary>
-
-```kotlin
-composable("Home") {
-    if (organizerSide) OrganizerDashboardScreen(/* ... */)
-    else DashboardScreen(/* ... */)
-}
-
-composable("Program") {
-    if (organizerSide) OrganizerProgramScreen(/* ... */)
-    else ProgramScreen()
-}
-```
-</details>
-</div>
-
----
-
 ## 🖥️ Program Snapshots
 <div align="justify">
 
@@ -672,8 +586,7 @@ This section provides a visual overview of the Meeticulous user interface.
 </details>
 
 </div>
-
----
+<br/>
 
 ## 🌱 Future Enhancements
 <div align="justify">
