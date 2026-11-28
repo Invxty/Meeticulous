@@ -132,6 +132,7 @@ fun OrganizerProfileScreen(
     onSignOut: () -> Unit,
     onDirtyChange: (Boolean) -> Unit = {},
     onRegisterDiscardAction: ((() -> Unit) -> Unit) = {},
+    onRegisterSaveAction: ((() -> Unit) -> Unit) = {},
     vm: ProfileViewModel = viewModel()
 ) {
     val profile by vm.profile.collectAsState()
@@ -196,6 +197,8 @@ fun OrganizerProfileScreen(
         else -> null
     }
     val canSave = dirty && firstNameError == null && usernameError == null
+    // Lets the parent's "unsaved changes" dialog open the same confirm-save flow as the Save bar.
+    SideEffect { onRegisterSaveAction { if (canSave) showConfirmDialog = true } }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -463,15 +466,10 @@ fun OrganizerProfileScreen(
 
     if (showUnsavedDialog) {
         AlertDialog(
-            onDismissRequest = { showUnsavedDialog = false },
+            onDismissRequest = { showUnsavedDialog = false }, // tap outside / back = keep editing
             containerColor = Cream,
-            title = { Text("Save before leaving edit mode?", color = Ink, fontWeight = FontWeight.ExtraBold) },
-            text = { Text("Your profile has unsaved changes. Save them before leaving edit mode.", color = InkSoft) },
-            confirmButton = {
-                TextButton(onClick = { showUnsavedDialog = false; showConfirmDialog = true }) {
-                    Text("Save changes", color = Ink, fontWeight = FontWeight.Bold)
-                }
-            },
+            title = { Text("Unsaved changes", color = Ink, fontWeight = FontWeight.ExtraBold) },
+            text = { Text("Save your changes before leaving edit mode, or discard them.", color = InkSoft) },
             dismissButton = {
                 TextButton(onClick = {
                     firstName = profile.firstName
@@ -484,14 +482,12 @@ fun OrganizerProfileScreen(
                     photo = profile.photo
                     isEditing = false
                     showUnsavedDialog = false
-                }) { Text(
-                    "Discard changes",
-                    color = Accent,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    softWrap = false
-                ) }
+                }) { Text("Discard", color = Accent, fontWeight = FontWeight.Bold) }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUnsavedDialog = false; showConfirmDialog = true }) {
+                    Text("Save", color = Ink, fontWeight = FontWeight.Bold)
+                }
             }
         )
     }
@@ -500,10 +496,34 @@ fun OrganizerProfileScreen(
             onDismissRequest = { showSignOutDialog = false },
             containerColor = Cream,
             title = { Text("Sign out?", color = Ink, fontWeight = FontWeight.ExtraBold) },
-            text = { Text(if (dirty) "Save your profile changes before signing out." else "You can sign back in at any time.", color = InkSoft) },
+            text = {
+                Text(
+                    if (dirty) "You have unsaved profile changes. Signing out will discard them."
+                    else "You can sign back in at any time.",
+                    color = InkSoft
+                )
+            },
             confirmButton = {
-                TextButton(onClick = { if (!dirty) onSignOut() else showSignOutDialog = false }) {
-                    Text(if (dirty) "Stay and save" else "Sign out", color = Ink, fontWeight = FontWeight.Bold)
+                TextButton(onClick = {
+                    if (dirty) {
+                        firstName = profile.firstName
+                        lastName = profile.lastName
+                        username = profile.username
+                        linkedin = profile.linkedin
+                        instagram = profile.instagram
+                        facebook = profile.facebook
+                        github = profile.github
+                        photo = profile.photo
+                        isEditing = false
+                    }
+                    showSignOutDialog = false
+                    onSignOut()
+                }) {
+                    Text(
+                        if (dirty) "Discard & sign out" else "Sign out",
+                        color = if (dirty) Accent else Ink,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = { TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel", color = InkSoft) } }

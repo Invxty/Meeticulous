@@ -108,6 +108,8 @@ fun QRScreen(
     var tab by rememberSaveable { mutableStateOf(0) }
     var showBigQr by rememberSaveable { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Detail?>(null) }
+    var confirmRemove by remember { mutableStateOf<Detail?>(null) }
+    var alreadyScanned by remember { mutableStateOf<Detail?>(null) }
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -125,11 +127,17 @@ fun QRScreen(
 
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { raw ->
+            // Who was already in the list before this scan, so a repeat scan can be told apart.
+            val knownUids = connections.map { it.uid }.toSet()
             vm.handleScan(raw) { outcome ->
                 when (outcome) {
                     is ScanOutcome.Saved -> {
                         tab = 1
-                        detail = Detail(outcome.uid, outcome.profile, fresh = true)
+                        if (outcome.uid in knownUids) {
+                            alreadyScanned = Detail(outcome.uid, outcome.profile, fresh = false)
+                        } else {
+                            detail = Detail(outcome.uid, outcome.profile, fresh = true)
+                        }
                     }
                     ScanOutcome.Invalid -> toast("That isn’t a Meeticulous attendee QR.")
                     ScanOutcome.Self -> toast("That’s your own QR code.")
@@ -211,7 +219,7 @@ fun QRScreen(
                     )
                 }
             } else {
-                DashFolder(label = "Scanned attendees ✦", tone = Plum) {
+                DashFolder(label = "Scanned attendees", tone = Plum) {
                     if (connections.isEmpty()) {
                         Text(
                             "No one yet. Tap Scan QR and point your camera at an attendee’s code.",
@@ -264,12 +272,53 @@ fun QRScreen(
             detail = d,
             vm = vm,
             onClose = { detail = null },
-            onRemove = {
-                vm.removeConnection(d.uid)
-                detail = null
-                toast("Removed from scanned attendees")
-            },
+            onRemove = { confirmRemove = d },
             onLinkError = { toast("Couldn’t open that link.") }
+        )
+    }
+
+    // ── Already scanned ──────────────────────────────────────────────────
+    alreadyScanned?.let { d ->
+        AlertDialog(
+            onDismissRequest = { alreadyScanned = null },
+            containerColor = Cream,
+            title = { Text("Already scanned", color = Ink, fontWeight = FontWeight.ExtraBold) },
+            text = { Text("${displayNameOf(d.profile)} is already in your scanned attendees.", color = InkSoft) },
+            dismissButton = {
+                TextButton(onClick = { alreadyScanned = null }) { Text("Close", color = InkSoft) }
+            },
+            confirmButton = {
+                TextButton(onClick = { alreadyScanned = null; detail = d }) {
+                    Text("View card", color = Ink, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // ── Confirm removal ──────────────────────────────────────────────────
+    confirmRemove?.let { d ->
+        AlertDialog(
+            onDismissRequest = { confirmRemove = null }, // tap outside / back = keep them
+            containerColor = Cream,
+            title = { Text("Remove this attendee?", color = Ink, fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Text(
+                    "${displayNameOf(d.profile)} will be removed from your scanned attendees. " +
+                            "You can scan their QR code again to add them back.",
+                    color = InkSoft
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = null }) { Text("Cancel", color = InkSoft) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.removeConnection(d.uid)
+                    confirmRemove = null
+                    detail = null
+                    toast("Removed from scanned attendees")
+                }) { Text("Remove", color = Accent, fontWeight = FontWeight.Bold) }
+            }
         )
     }
 }
@@ -450,7 +499,7 @@ private fun AttendeeDialog(
         onDismissRequest = onClose,
         containerColor = Cream,
         title = {
-            Text(if (detail.fresh) "Saved ✧" else "Attendee card", color = Ink, fontWeight = FontWeight.ExtraBold)
+            Text(if (detail.fresh) "Saved" else "Attendee card", color = Ink, fontWeight = FontWeight.ExtraBold)
         },
         text = {
             Column(
