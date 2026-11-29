@@ -176,6 +176,77 @@ The **Profile** tab lets users edit their details and photo. Signing out ends th
 </p>
 <br/>
 
+## 🧰 Tech Stack
+ 
+<table width="100%">
+  <tr>
+    <th align="left" width="25%">Category</th>
+    <th align="left" width="35%">Technology</th>
+    <th align="left" width="40%">Used For</th>
+  </tr>
+  <tr>
+    <td> <strong>🟣 Language</strong> </td>
+    <td> Kotlin 2.4.10 </td>
+    <td> All app logic, ViewModels, and UI code </td>
+  </tr>
+  <tr>
+    <td> <strong>🎨 UI</strong> </td>
+    <td> Jetpack Compose (BOM 2026.02.01), Material 3, Material Icons </td>
+    <td> Declarative screens and the custom journal theme </td>
+  </tr>
+  <tr>
+    <td> <strong>🧭 Navigation</strong> </td>
+    <td> Navigation Compose 2.8.5 </td>
+    <td> Moving between tabs and screens </td>
+  </tr>
+  <tr>
+    <td> <strong>🧠 Architecture</strong> </td>
+    <td> MVVM with Lifecycle ViewModel and StateFlow </td>
+    <td> Holding and exposing screen state </td>
+  </tr>
+  <tr>
+    <td> <strong>🔐 Authentication</strong> </td>
+    <td> Firebase Authentication 25.0.0 </td>
+    <td> Sign up, sign in, email verification, and password reset </td>
+  </tr>
+  <tr>
+    <td> <strong>🗄️ Database</strong> </td>
+    <td> Cloud Firestore 27.1.0 </td>
+    <td> Events, programs, announcements, and profiles, with real-time updates </td>
+  </tr>
+  <tr>
+    <td> <strong>🛡️ Security</strong> </td>
+    <td> Firestore Security Rules </td>
+    <td> Server-side, role-aware access control </td>
+  </tr>
+  <tr>
+    <td> <strong>☁️ Other Firebase</strong> </td>
+    <td> Cloud Messaging 26.0.1, Cloud Storage 23.0.0 </td>
+    <td> Messaging and file storage support </td>
+  </tr>
+  <tr>
+    <td> <strong>📷 QR Code</strong> </td>
+    <td> ZXing Android Embedded 4.3.0 </td>
+    <td> Generating and scanning attendee QR cards </td>
+  </tr>
+  <tr>
+    <td> <strong>🖼️ Images</strong> </td>
+    <td> AndroidX ExifInterface 1.4.2 </td>
+    <td> Correct photo orientation in the profile cropper </td>
+  </tr>
+  <tr>
+    <td> <strong>🔧 Build Tools</strong> </td>
+    <td> Android Gradle Plugin 9.5.1, Gradle (Kotlin DSL), Google Services plugin 4.5.0 </td>
+    <td> Building and packaging the app </td>
+  </tr>
+  <tr>
+    <td> <strong>📱 Platform</strong> </td>
+    <td> Android 8.0+ (Min SDK 26, Target SDK 37) </td>
+    <td> Supported devices </td>
+  </tr>
+</table>
+<br/>
+
 ## 📂 Project Structure
 
 <div align="justify">
