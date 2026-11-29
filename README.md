@@ -405,180 +405,46 @@ To ensure **Meeticulous** builds and runs smoothly, please refer to the followin
   </tr>
 </table>
 
-### 📺 Software Prerequisites
-
-Before running Meeticulous in **Android Studio**, ensure you have the following installed:
-
-<table width="100%">
-  <tr>
-    <th align="left" width="50%">Requirement</th>
-    <th align="left" width="50%">Specification</th>
-  </tr>
-
-  <tr>
-    <td> <strong>🧰 IDE </strong> </td>
-    <td> Android Studio (version compatible with Android Gradle Plugin 9.5.1) </td>
-  </tr>
-  <tr>
-    <td> <strong>🟣 Language </strong> </td>
-    <td> Kotlin 2.4.10 </td>
-  </tr>
-  <tr>
-    <td> <strong>🎨 UI Toolkit </strong> </td>
-    <td> Jetpack Compose (BOM 2026.02.01) with Material 3 </td>
-  </tr>
-  <tr>
-    <td> <strong>📱 Android Version </strong> </td>
-    <td> Min SDK 26 (Android 8.0) • Target SDK 37 </td>
-  </tr>
-  <tr>
-    <td> <strong>🔥 Backend </strong> </td>
-    <td> Firebase Authentication, Cloud Firestore, Cloud Messaging, and Cloud Storage </td>
-  </tr>
-  <tr>
-    <td> <strong>📷 QR Scanning </strong> </td>
-    <td> ZXing Android Embedded 4.3.0 </td>
-  </tr>
-  <tr>
-    <td> <strong>🧭 Navigation </strong> </td>
-    <td> Navigation Compose 2.8.5 </td>
-  </tr>
-</table>
 <br/>
 
 ## 🚀 Getting Started
-
+ 
 <div align="justify">
-Quick setup guide for running Meeticulous locally.
-
-### 🛠️ Installation & Setup
-
-#### 1. Clone the Repository
-```bash
-git clone https://github.com/your-username/Meeticulous.git
-cd Meeticulous
-```
-
-#### 2. Create a Firebase Project
-- Go to the [Firebase Console](https://console.firebase.google.com/) and create a new project.
-- Add an **Android app** with the package name `com.example.meeticulous`.
-- Enable **Authentication** with the *Email/Password* provider.
-- Create a **Cloud Firestore** database.
-
-#### 3. Add the Firebase Config File
-Download `google-services.json` from your Firebase project and place it inside the `app/` folder:
-
-```
-Meeticulous/
-└── app/
-    └── google-services.json
-```
-
-> This file is listed in `.gitignore`, so it is never committed to the repository.
-
-#### 4. Publish the Security Rules
-Copy the contents of `firestore.rules` into **Firestore Database → Rules** in the Firebase Console, then click **Publish**. Alternatively, with the Firebase CLI:
-
-```bash
-firebase deploy --only firestore:rules
-```
-
-#### 5. Open and Sync the Project
-- Open the project folder in **Android Studio**.
-- Wait for **Gradle Sync** to finish.
-
-#### 6. Run the App
-- Start an emulator or connect an Android device (Android 8.0 or higher).
-- Click **Run ▶️**, or use:
-
-```bash
-./gradlew installDebug
-```
-
-#### 7. Try It Out
-- Create an account and verify your email.
-- Sign in as an **Organizer**, create an event, and copy its join code.
-- Sign in as an **Attendee** (on another account or device) and join with that code.
-
+Quick guide to installing and using Meeticulous on your Android phone. No setup or account configuration is needed beyond the app itself.
+  
+### 📲 Installation
+ 
+#### 1. Download the APK
+Download the latest `Meeticulous.apk` from the [Releases page](https://github.com/your-username/Meeticulous/releases/latest) on your Android phone.
+ 
+#### 2. Allow the Installation
+Android may ask for permission to install apps from your browser or file manager.
+- Open the downloaded file and tap **Settings** when prompted.
+- Turn on **Allow from this source**, then go back.
+#### 3. Install the App
+Tap **Install**, then **Open** once it finishes. The **Meeticulous** icon will also appear on your home screen.
+ 
+#### 4. Allow Camera Access (Optional)
+The first time you open the QR scanner in the **Connect** tab, tap **Allow** so the app can scan other attendees' codes.
+ 
+### 🧭 Using the App
+ 
+#### 1. Create Your Account
+- Open the app and choose your side: **Attendee** or **Organizer**.
+- Tap **Sign Up**, then enter your name, email, and password.
+- Open the verification email we send you and confirm your address. The app unlocks automatically afterwards.
+#### 2. Join or Create an Event
+- **Attendees:** Tap the calendar button, enter the **join code** from your organizer, and the event appears on your dashboard.
+- **Organizers:** Tap the calendar button, create an event, then share its **join code** with your attendees.
+#### 3. Follow the Event
+- Check the **Program** tab for the schedule and add sessions to *My Program*.
+- Tap the bell button to read **Alerts** or post **Announcements**.
+- Use the **Connect** tab to show your QR card or scan someone else's.
 #### ⚠️ Note
-- A real **internet connection** is required, since all data is stored in Firebase.
-- The QR scanner needs **camera permission** on the device.
-- Without `google-services.json` the app will not build.
+- An **internet connection** is required, since all event data is stored online.
+- The app works on **Android 8.0 (Oreo) or higher**.
+- Only download the APK from the official Releases page of this repository.
 
-</div>
-<br/>
-
-## 🖥️ Program Snapshots
-<div align="justify">
-
-This section provides a visual overview of the Meeticulous user interface.
-<br/>
-
-<details>
-  <summary> Sign In </summary>
-<p> </p>
-<img width="360" alt="signin" src="docs/screenshots/signin.png" />
-</details>
-
-<details>
-  <summary> Home </summary>
-<p> </p>
-
-### `Attendee View`
-<img width="360" alt="home-attendee" src="docs/screenshots/home-attendee.png" />
-<p> </p>
-
-### `Organizer View`
-<img width="360" alt="home-organizer" src="docs/screenshots/home-organizer.png" />
-</details>
-
-<details>
-  <summary> Program </summary>
-<p> </p>
-
-### `Attendee View`
-<img width="360" alt="program-attendee" src="docs/screenshots/program-attendee.png" />
-<p> </p>
-
-### `Organizer View`
-<img width="360" alt="program-organizer" src="docs/screenshots/program-organizer.png" />
-</details>
-
-<details>
-  <summary> Alerts & Announcements </summary>
-<p> </p>
-<img width="360" alt="alerts" src="docs/screenshots/alerts.png" />
-</details>
-
-<details>
-  <summary> Connect (QR) </summary>
-<p> </p>
-<img width="360" alt="connect" src="docs/screenshots/connect.png" />
-</details>
-
-<details>
-  <summary> Other Screens </summary>
-<p> </p>
-
-### `Create Event`
-<img width="360" alt="create-event" src="docs/screenshots/create-event.png" />
-<p> </p>
-
-### `Manage Event`
-<img width="360" alt="manage-event" src="docs/screenshots/manage-event.png" />
-<p> </p>
-
-### `Join an Event`
-<img width="360" alt="join-event" src="docs/screenshots/join-event.png" />
-<p> </p>
-
-### `Profile`
-<img width="360" alt="profile" src="docs/screenshots/profile.png" />
-<p> </p>
-
-</details>
-
-</div>
 <br/>
 
 ## 🌱 Future Enhancements
@@ -621,17 +487,18 @@ To further improve Meeticulous for real-world events, the following developments
     <td>Project Lead/Backend Developer 
 </td>
     <td>Abrigo, John Nathaniel F.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
-
-   <tr>
-    <td> Mobile App Developer (UI/UX)</td>
-    <td>Balilla, Danielle A.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
-  <tr>
-    <td>Database Developer/Documentation Specialist</td>
-    <td>Castillano, Rex Anthony C.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
+      <td><a href="https://github.com/Invxty"><img src="https://img.shields.io/badge/Invxty-181717?style=for-the-badge&logo=github&logoColor=white" alt="Invxty"/></a></td>
+    </tr>
+    <tr>
+      <td>Mobile App Developer (UI/UX)</td>
+      <td>Balilla, Danielle A.</td>
+      <td><a href="https://github.com/danirchvs"><img src="https://img.shields.io/badge/danirchvs-181717?style=for-the-badge&logo=github&logoColor=white" alt="danirchvs"/></a></td>
+    </tr>
+    <tr>
+      <td>Database Developer/Documentation Specialist</td>
+      <td>Castillano, Rex Anthony C.</td>
+      <td><a href="https://github.com/rexanthonyyy"><img src="https://img.shields.io/badge/rexanthonyyy-181717?style=for-the-badge&logo=github&logoColor=white" alt="rexanthonyyy"/></a></td>
+    </tr>
+  </tbody>
+</table>
 
