@@ -65,6 +65,8 @@ import com.example.meeticulous.viewmodel.AuthViewModel
 import com.example.meeticulous.viewmodel.EventListViewModel
 import com.example.meeticulous.viewmodel.SessionState
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 
 // Bottom tabs. Alerts and the event screens are NOT tabs: they open from the top bar buttons.
@@ -141,6 +143,16 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
         guardedNavigation { goHome() }
     }
     fun openEvents() = guardedNavigation { navController.navigate(EVENTS) { launchSingleTop = true } }
+
+    LaunchedEffect(current, eventsVm) {
+        if (current == MANAGE) {
+            eventsVm.refreshOwnedEvents()
+            while (true) {
+                delay(10.seconds)
+                eventsVm.refreshOwnedEvents()
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -268,6 +280,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
             composable(CREATE) {
                 CreateEventScreen(
                     onCreated = { id ->
+                        eventsVm.refreshOwnedEvent(id)
                         SessionState.manageEvent(id) // the code card follows this event
                         navController.navigate(ORGANIZER) {
                             popUpTo(CREATE) { inclusive = true } // Back from there returns to Events
@@ -282,12 +295,20 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                     collaboratedEvents = collaborated,
                     emptyText = "You haven't created or joined any events yet.",
                     onSelect = { id ->
-                        SessionState.manageEvent(id)
-                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                        eventsVm.validateEventForManagement(id) { canManage ->
+                            if (canManage) {
+                                SessionState.manageEvent(id)
+                                navController.navigate(ORGANIZER) { launchSingleTop = true }
+                            }
+                        }
                     },
                     onSelectCollaborated = { id ->
-                        SessionState.manageEvent(id)
-                        navController.navigate(ORGANIZER) { launchSingleTop = true }
+                        eventsVm.validateEventForManagement(id) { canManage ->
+                            if (canManage) {
+                                SessionState.manageEvent(id)
+                                navController.navigate(ORGANIZER) { launchSingleTop = true }
+                            }
+                        }
                     },
                     onLeaveCollaborated = { id, onResult ->
                         eventsVm.leaveCollaboratedEvent(id, onResult)

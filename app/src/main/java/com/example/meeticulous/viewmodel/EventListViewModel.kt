@@ -5,6 +5,7 @@ import com.example.meeticulous.data.EventInfo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -139,6 +140,89 @@ class EventListViewModel : ViewModel() {
             }
             .sortedBy { it.dateMillis ?: Long.MAX_VALUE }
         SessionState.setJoined(_joined.value)
+    }
+
+    fun refreshOwnedEvent(eventId: String) {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("events").document(eventId).get(Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                val event = snapshot.toObject(EventInfo::class.java)?.copy(id = snapshot.id)
+                if (event?.organizerId == uid) {
+                    _owned.value = (_owned.value.filterNot { it.id == eventId } + event)
+                        .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+                } else {
+                    removeOwnedEvent(eventId)
+                }
+            }
+            .addOnFailureListener { error ->
+                if (error is com.google.firebase.firestore.FirebaseFirestoreException &&
+                    error.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                ) {
+                    removeOwnedEvent(eventId)
+                }
+            }
+    }
+
+    fun refreshOwnedEvents() {
+        val uid = auth.currentUser?.uid ?: return
+        db.collection("events").whereEqualTo("organizerId", uid).get(Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                val refreshed = snapshot.toObjects(EventInfo::class.java)
+                    .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+                _owned.value = refreshed
+                clearManagedEventIfUnavailable(refreshed.mapTo(mutableSetOf()) { it.id })
+            }
+            .addOnFailureListener {
+                // If the collection query is denied by Firestore rules, validate each visible card
+                // individually so stale/deleted events still disappear from the picker.
+                _owned.value.toList().forEach { event -> refreshOwnedEvent(event.id) }
+            }
+    }
+
+    private fun removeOwnedEvent(eventId: String) {
+        val updated = _owned.value.filterNot { it.id == eventId }
+        _owned.value = updated
+        clearManagedEventIfUnavailable(updated.mapTo(mutableSetOf()) { it.id })
+    }
+
+    private fun clearManagedEventIfUnavailable(ownedIds: Set<String>) {
+        val managedId = SessionState.managedEventId.value
+        if (managedId != null && managedId !in ownedIds && _collaborated.value.none { it.id == managedId }) {
+            SessionState.manageEvent(null)
+        }
+    }
+
+    fun validateEventForManagement(eventId: String, onResult: (Boolean) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return onResult(false)
+        db.collection("events").document(eventId).get(Source.SERVER)
+            .addOnSuccessListener { snapshot ->
+                val event = snapshot.toObject(EventInfo::class.java)?.copy(id = snapshot.id)
+                when {
+                    event?.organizerId == uid -> {
+                        _owned.value = (_owned.value.filterNot { it.id == eventId } + event)
+                            .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+                        onResult(true)
+                    }
+                    event != null && _collaborated.value.any { it.id == eventId } -> onResult(true)
+                    else -> {
+                        removeEventFromLists(eventId)
+                        onResult(false)
+                    }
+                }
+            }
+            .addOnFailureListener { onResult(false) }
+    }
+
+    private fun removeEventFromLists(eventId: String) {
+        _owned.value = _owned.value.filterNot { it.id == eventId }
+        _collaborated.value = _collaborated.value.filterNot { it.id == eventId }
+        joinedEntries.filter { (it.getString("eventId") ?: it.id) == eventId }
+            .forEach { it.reference.delete() }
+        joinedEntries = joinedEntries.filterNot { (it.getString("eventId") ?: it.id) == eventId }
+        publishJoinedEntries(joinedEntries.filter {
+            (it.getString("eventId") ?: it.id) !in missingEventIds
+        })
+        if (SessionState.managedEventId.value == eventId) SessionState.manageEvent(null)
     }
 
     fun leaveCollaboratedEvent(eventId: String, onResult: (String?) -> Unit) {
