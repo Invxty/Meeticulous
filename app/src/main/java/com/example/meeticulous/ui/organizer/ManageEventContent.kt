@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -115,7 +116,6 @@ private val Rose = JournalPalette.Rose
 private val Plum = JournalPalette.Plum
 
 private data class EditorState(val existing: EventActivity?)
-private enum class Picker { StartTime, EndTime }
 
 /**
  * Body of the "Manage event" page (called from OrganizerHomeScreen). Shows the user and admin
@@ -835,7 +835,7 @@ private fun ActivityEditorDialog(
     val defaultEnd = eventDate?.atTime(10, 0)?.atZone(zone)?.toInstant()?.toEpochMilli()
     var start by remember(existing, eventDate) { mutableStateOf(existing?.startTime?.toDate()?.time ?: defaultStart) }
     var end by remember(existing, eventDate) { mutableStateOf(existing?.endTime?.toDate()?.time ?: defaultEnd) }
-    var picker by remember { mutableStateOf<Picker?>(null) }
+    var showTimePicker by remember { mutableStateOf(false) }
     var triedSave by remember { mutableStateOf(false) }
 
     val original = remember(existing) { existing?.let { it.startTime?.toDate()?.time to it.endTime?.toDate()?.time } }
@@ -871,7 +871,6 @@ private fun ActivityEditorDialog(
     fun millis(d: LocalDate, t: LocalTime): Long = d.atTime(t).atZone(zone).toInstant().toEpochMilli()
     val hour = 3_600_000L
     val today = LocalDate.now(zone)
-    val dateText = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
     val timeText = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
 
     AlertDialog(
@@ -922,16 +921,11 @@ private fun ActivityEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Starts", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Title)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PickerChip(eventDate?.format(dateText) ?: "Loading event date…", Modifier.weight(1.3f), onClick = null)
-                    PickerChip(timeOf(start)?.format(timeText) ?: "Pick a time", Modifier.weight(1f)) { picker = Picker.StartTime }
-                }
-                Text("Ends", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Title)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PickerChip(eventDate?.format(dateText) ?: "Loading event date…", Modifier.weight(1.3f), onClick = null)
-                    PickerChip(timeOf(end)?.format(timeText) ?: "Pick a time", Modifier.weight(1f)) { picker = Picker.EndTime }
-                }
+                Text("Time", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Title)
+                PickerChip(
+                    text = if (start != null && end != null) "${timeOf(start)?.format(timeText)} – ${timeOf(end)?.format(timeText)}" else "Set start and end time",
+                    modifier = Modifier.fillMaxWidth()
+                ) { showTimePicker = true }
                 if (isPast && existing != null) {
                     Text(
                         "This activity is already in the past, so it can't be moved to another past date.",
@@ -981,22 +975,17 @@ private fun ActivityEditorDialog(
         }
     }
 
-    when (picker) {
-        Picker.StartTime -> TimePickDialog(timeOf(start) ?: LocalTime.of(9, 0),
-            onPick = { t ->
-                val newStart = millis(eventDate ?: today, t)
-                start = newStart
-                if (end == null) end = newStart + hour
-                picker = null
-            }, onDismiss = { picker = null })
-
-        Picker.EndTime -> TimePickDialog(timeOf(end) ?: timeOf(start)?.plusHours(1) ?: LocalTime.of(10, 0),
-            onPick = { t ->
-                end = millis(eventDate ?: today, t)
-                picker = null
-            }, onDismiss = { picker = null })
-
-        null -> Unit
+    if (showTimePicker) {
+        TimeRangePickDialog(
+            initialStart = timeOf(start) ?: LocalTime.of(9, 0),
+            initialEnd = timeOf(end) ?: timeOf(start)?.plusHours(1) ?: LocalTime.of(10, 0),
+            onConfirm = { st, en ->
+                start = millis(eventDate ?: today, st)
+                end = millis(eventDate ?: today, en)
+                showTimePicker = false
+            },
+            onDismiss = { showTimePicker = false }
+        )
     }
 }
 
@@ -1026,20 +1015,71 @@ private fun PickerChip(text: String, modifier: Modifier, onClick: (() -> Unit)?)
     ) { Text(text, style = MaterialTheme.typography.labelLarge, color = Ink, maxLines = 1) }
 }
 
+/** One dialog for the whole time range: set the start, tap Next, set the end, tap Done. */
 @Composable
-private fun TimePickDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
+private fun TimeRangePickDialog(
+    initialStart: LocalTime,
+    initialEnd: LocalTime,
+    onConfirm: (LocalTime, LocalTime) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val timeText = remember { DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()) }
+    var step by remember { mutableStateOf(0) } // 0 = start, 1 = end
+    var startTime by remember { mutableStateOf(initialStart) }
+    var endTime by remember { mutableStateOf(initialEnd) }
+
+    // Moving to the end step: if the end isn't after the start, suggest an hour later.
+    fun goToEnd() {
+        if (!endTime.isAfter(startTime)) {
+            endTime = if (startTime.hour >= 23) LocalTime.of(23, 59) else startTime.plusHours(1)
+        }
+        step = 1
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = CardFill, border = BorderStroke(1.dp, Title.copy(alpha = 0.25f))) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Select time", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Title)
-                TimePicker(state = state)
+                Text("Set time", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Title)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TimeStepChip("Starts", startTime.format(timeText), step == 0, Modifier.weight(1f)) { step = 0 }
+                    TimeStepChip("Ends", endTime.format(timeText), step == 1, Modifier.weight(1f)) { if (step == 0) goToEnd() }
+                }
+                // Recreated per step so the clock opens on that step's time.
+                key(step) {
+                    val current = if (step == 0) startTime else endTime
+                    val state = rememberTimePickerState(initialHour = current.hour, initialMinute = current.minute, is24Hour = false)
+                    LaunchedEffect(state.hour, state.minute) {
+                        val t = LocalTime.of(state.hour, state.minute)
+                        if (step == 0) startTime = t else endTime = t
+                    }
+                    TimePicker(state = state)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text("Cancel", color = Ink) }
-                    TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("OK", color = Ink, fontWeight = FontWeight.Bold) }
+                    if (step == 0) {
+                        TextButton(onClick = { goToEnd() }) { Text("Next", color = Ink, fontWeight = FontWeight.Bold) }
+                    } else {
+                        TextButton(onClick = { onConfirm(startTime, endTime) }) { Text("Done", color = Ink, fontWeight = FontWeight.Bold) }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TimeStepChip(label: String, value: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (selected) Rose.mid else Cream)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) Rose.deep else Plum.deep.copy(alpha = 0.45f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = InkSoft)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
     }
 }
 
