@@ -9,6 +9,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.example.meeticulous.push.PushSender
 
 /** An announcement this organizer posted, with the event it belongs to. */
 data class SentAnnouncement(val eventId: String, val announcement: EventAnnouncement)
@@ -113,7 +114,7 @@ class OrganizerAnnouncementViewModel : ViewModel() {
 
         _busy.value = true
         db.collection("announcements").add(fields)
-            .addOnSuccessListener { _busy.value = false; onResult(null) }
+            .addOnSuccessListener {  doc -> PushSender.send(doc.id); _busy.value = false; onResult(null) }
             .addOnFailureListener { _busy.value = false; onResult(it.localizedMessage ?: "Couldn't send the announcement.") }
     }
 

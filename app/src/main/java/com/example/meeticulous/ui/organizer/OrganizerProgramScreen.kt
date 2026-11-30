@@ -59,7 +59,7 @@ import com.example.meeticulous.ui.theme.JournalTone
 import com.example.meeticulous.ui.user.ActivityCard
 import com.example.meeticulous.ui.user.CardMode
 import com.example.meeticulous.ui.user.DateTag
-import com.example.meeticulous.ui.user.FilterStrip
+import com.example.meeticulous.ui.user.UserProgramFilterStrip
 import com.example.meeticulous.ui.user.FolderBody
 import com.example.meeticulous.ui.user.JournalMessage
 import com.example.meeticulous.ui.user.LongSetSaver
@@ -122,6 +122,7 @@ fun OrganizerProgramScreen(
     var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
     var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
     var eventFilter by rememberSaveable(stateSaver = StringSetSaver) { mutableStateOf(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var earliestFirst by rememberSaveable { mutableStateOf(true) }
 
     // Ids are prefixed with the event id so two events can never collide in the merged list.
@@ -145,11 +146,13 @@ fun OrganizerProgramScreen(
     LaunchedEffect(ownedIds) { if (eventFilter.any { it !in ownedIds }) eventFilter = eventFilter.filter { it in ownedIds }.toSet() }
 
     // One flat list: filter, then sort by date. Undated activities always sit at the end.
-    val visible = remember(activities, dayFilter, statusFilter, eventFilter, eventOf, now, earliestFirst) {
+    val visible = remember(activities, dayFilter, statusFilter, eventFilter, eventOf, now, earliestFirst, searchQuery) {
+        val query = searchQuery.trim()
         val filtered = activities.filter { a ->
             (dayFilter.isEmpty() || (a.startMillis?.let(::dayStartOf) ?: NO_DATE) in dayFilter) &&
                     (statusFilter.isEmpty() || a.statusAt(now) in statusFilter) &&
-                    (eventFilter.isEmpty() || eventOf[a.id] in eventFilter)
+                    (eventFilter.isEmpty() || eventOf[a.id] in eventFilter) &&
+                    (query.isEmpty() || listOfNotNull(a.title, a.description, a.venue, a.speaker, a.eventName).any { it.contains(query, ignoreCase = true) })
         }
         val byTime = compareBy<UiActivity>({ it.startMillis ?: 0L }, { it.title.lowercase() })
         val dated = filtered.filter { it.startMillis != null }
@@ -180,6 +183,8 @@ fun OrganizerProgramScreen(
                         eventFilter = eventFilter,
                         onToggleEvent = { id -> eventFilter = if (id in eventFilter) eventFilter - id else eventFilter + id },
                         onAllEvents = { eventFilter = emptySet() },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
                         earliestFirst = earliestFirst,
                         onSortChange = { earliestFirst = it },
                         onClearFilters = {
@@ -219,6 +224,8 @@ private fun FullProgramContent(
     eventFilter: Set<String>,
     onToggleEvent: (String) -> Unit,
     onAllEvents: () -> Unit,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
     earliestFirst: Boolean,
     onSortChange: (Boolean) -> Unit,
     onClearFilters: () -> Unit,
@@ -226,7 +233,6 @@ private fun FullProgramContent(
     onCreate: () -> Unit,
     onGoToMyEvents: () -> Unit
 ) {
-    val chipDayFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val labelFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
@@ -254,7 +260,7 @@ private fun FullProgramContent(
             )
 
             else -> {
-                FilterStrip(
+                UserProgramFilterStrip(
                     days = days,
                     selectedDays = dayFilter,
                     onDays = onDays,
@@ -263,8 +269,9 @@ private fun FullProgramContent(
                     shownEventIds = eventFilter,
                     onToggleEvent = onToggleEvent,
                     onShowAllEvents = onAllEvents,
-                    dayFormat = chipDayFormat,
-                    eventOptions = eventOptions
+                    eventOptions = eventOptions,
+                    query = searchQuery,
+                    onQueryChange = onSearchQueryChange
                 )
                 ResultsBar(count = visible.size, earliestFirst = earliestFirst, onSortChange = onSortChange)
                 if (visible.isEmpty()) {

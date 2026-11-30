@@ -1,6 +1,7 @@
 package com.example.meeticulous.ui.user
 
 import android.content.ClipData
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,8 +22,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -58,8 +62,11 @@ import com.example.meeticulous.viewmodel.EventCodeViewModel
 import com.example.meeticulous.viewmodel.JoinViewModel
 import com.example.meeticulous.viewmodel.JoinedEvent
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 private val Ink = JournalPalette.Ink
 private val InkSoft = JournalPalette.InkSoft
@@ -72,10 +79,8 @@ private val Selected = JournalPalette.Rose.fill // blush tint
 // add their own status-bar padding or Back buttons; the top bar's back arrow handles that.
 
 /**
- * Opened from the events button in the top bar. Join an event with its code.
- * The other parameters are kept so existing callers still compile; they are unused for now.
+ * Opened from the events button in the top bar. Join or leave attendee events.
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun EventsScreen(
     joined: List<JoinedEvent>,
@@ -83,19 +88,32 @@ fun EventsScreen(
     onOpenEvent: (String) -> Unit,
     onShowAll: () -> Unit,
     onJoined: () -> Unit,
+    onLeaveEvent: (String, (String?) -> Unit) -> Unit,
     vm: JoinViewModel = viewModel()
 ) {
     var code by remember { mutableStateOf("") }
     val loading by vm.loading.collectAsState()
     val error by vm.error.collectAsState()
+    val duplicateEventName by vm.duplicateEventName.collectAsState()
+    var leaveTarget by remember { mutableStateOf<JoinedEvent?>(null) }
+    var leaving by remember { mutableStateOf(false) }
+    var leaveError by remember { mutableStateOf<String?>(null) }
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let { contents ->
+            val scannedCode = contents.trim().uppercase().filter(Char::isLetterOrDigit).take(6)
+            code = scannedCode
+            vm.join(scannedCode) {
+                code = ""
+                onJoined()
+            }
+        }
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Cream),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-
-        // ── Join with a code ───────────────────────────────────────────
         item {
             Column {
                 SectionTitle()
@@ -107,6 +125,7 @@ fun EventsScreen(
                     onValueChange = {
                         code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(6)
                         vm.clearError()
+                        vm.dismissDuplicateJoin()
                     },
                     label = { Text("Event code") },
                     singleLine = true,
@@ -132,10 +151,117 @@ fun EventsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = VanillaCream)
-                    else Text("Join event", fontWeight = FontWeight.Bold)
+                    else Text("Join event via code", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = {
+                        scanLauncher.launch(
+                            ScanOptions().apply {
+                                setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                setPrompt("Scan the event join QR code")
+                                setBeepEnabled(false)
+                                setOrientationLocked(true)
+                                captureActivity = PortraitCaptureActivity::class.java
+                            }
+                        )
+                    },
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.QrCode2, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Join event via QR", fontWeight = FontWeight.Bold)
                 }
             }
         }
+
+        if (joined.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Joined events", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Title)
+                    TextButton(onClick = onShowAll) { Text("Show all", color = Title) }
+                }
+            }
+            items(joined, key = { it.eventId }) { event ->
+                SimpleCard(onClick = { onOpenEvent(event.eventId) }) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(event.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Ink)
+                            if (event.dateMillis != null) {
+                                Text(
+                                    SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(event.dateMillis)),
+                                    color = InkSoft
+                                )
+                            }
+                            if (event.eventId == currentEventId) {
+                                Text("Currently selected", style = MaterialTheme.typography.labelSmall, color = Title)
+                            }
+                        }
+                        TextButton(onClick = {
+                            leaveError = null
+                            leaveTarget = event
+                        }) {
+                            Text("Leave", color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    duplicateEventName?.let { name ->
+        AlertDialog(
+            onDismissRequest = vm::dismissDuplicateJoin,
+            containerColor = Cream,
+            title = { Text("Already joined", color = Title, fontWeight = FontWeight.Bold) },
+            text = { Text("You’ve already joined $name.", color = Ink) },
+            confirmButton = {
+                TextButton(onClick = vm::dismissDuplicateJoin) {
+                    Text("OK", color = Title, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    leaveTarget?.let { event ->
+        AlertDialog(
+            onDismissRequest = { if (!leaving) leaveTarget = null },
+            containerColor = Cream,
+            title = { Text("Leave this event?", color = Title, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("You’ll stop seeing ${event.name} in your joined events.")
+                    leaveError?.let { Text(it, color = JournalPalette.Accent) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !leaving,
+                    onClick = {
+                        leaving = true
+                        onLeaveEvent(event.eventId) { result ->
+                            leaving = false
+                            if (result == null) leaveTarget = null else leaveError = result
+                        }
+                    }
+                ) {
+                    Text(if (leaving) "Leaving…" else "Leave", color = JournalPalette.Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !leaving, onClick = { leaveTarget = null }) {
+                    Text("Cancel", color = InkSoft)
+                }
+            }
+        )
     }
 }
 

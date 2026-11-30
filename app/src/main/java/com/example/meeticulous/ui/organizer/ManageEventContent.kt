@@ -3,7 +3,11 @@
 package com.example.meeticulous.ui.organizer
 
 import android.content.ClipData
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,6 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -66,7 +72,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +95,7 @@ import com.example.meeticulous.ui.user.NO_DATE
 import com.example.meeticulous.ui.user.NoticeBanner
 import com.example.meeticulous.ui.user.dayStartOf
 import com.example.meeticulous.ui.user.toUiActivity
+import com.example.meeticulous.ui.user.qrBitmap
 import com.example.meeticulous.viewmodel.ActivityDraft
 import com.example.meeticulous.viewmodel.AdminCodeViewModel
 import com.example.meeticulous.viewmodel.OrganizerEntry
@@ -166,6 +175,9 @@ private fun ManageEventBody(
     val isCreator by organizersVm.isCreator.collectAsState()
     val organizersBusy by organizersVm.busy.collectAsState()
     val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val userQrBitmap = remember(userCode) { userCode?.let(::qrBitmap) }
+    var showUserQr by remember { mutableStateOf(value = false) }
 
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -181,6 +193,19 @@ private fun ManageEventBody(
         scope.launch {
             clipboard.setClipEntry(ClipData.newPlainText("Meeticulous code", code).toClipEntry())
             snackbar.showSnackbar(message)
+        }
+    }
+    val qrSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        if (uri != null) {
+            val saved = userQrBitmap?.let { bitmap ->
+                runCatching {
+                    val output = context.contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open the selected location")
+                    output.use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                }.isSuccess
+            } == true
+            if (saved) showUserQr = false
+            say(if (saved) "Event QR saved" else "Could not save the event QR")
         }
     }
 
@@ -228,6 +253,7 @@ private fun ManageEventBody(
                     showAdminCode = isCreator,
                     errors = listOfNotNull(userCodeError, adminCodeError.takeIf { isCreator }),
                     onCopyUser = { userCode?.let { copyCode(it, "User code copied") } },
+                    onShowUserQr = { if (userCode != null) showUserQr = true },
                     onCopyAdmin = { adminCode?.let { copyCode(it, "Admin code copied") } },
                     onNewUser = { if (userCode == null) userCodeVm.generate() else pendingRegen = "user" },
                     onNewAdmin = { if (adminCode == null) adminCodeVm.generate() else pendingRegen = "admin" }
@@ -367,6 +393,35 @@ private fun ManageEventBody(
     }
 
     // ── Dialogs ──────────────────────────────────────────────────────────────
+    val qrCode = userCode
+    if (showUserQr && qrCode != null && userQrBitmap != null) {
+        AlertDialog(
+            onDismissRequest = { showUserQr = false },
+            containerColor = CardFill,
+            title = { Text("Event join QR", color = Title, fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Image(
+                        bitmap = userQrBitmap.asImageBitmap(),
+                        contentDescription = "QR code for joining this event",
+                        modifier = Modifier.size(240.dp).background(Color.White).padding(8.dp)
+                    )
+                    Text("Scan this code to join the event.", color = InkSoft)
+                    Text(qrCode, color = Title, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    qrSaveLauncher.launch("Meeticulous_event_join_$qrCode.png")
+                }) {
+                    Text("Download", color = Title, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUserQr = false }) { Text("Close", color = InkSoft) }
+            }
+        )
+    }
     if (pendingEventDelete && isCreator) {
         ConfirmDialog(
             title = "Delete this event?",
@@ -723,6 +778,7 @@ private fun EventCodesCard(
     showAdminCode: Boolean,
     errors: List<String>,
     onCopyUser: () -> Unit,
+    onShowUserQr: () -> Unit,
     onCopyAdmin: () -> Unit,
     onNewUser: () -> Unit,
     onNewAdmin: () -> Unit
@@ -756,7 +812,7 @@ private fun EventCodesCard(
             )
         }
         if (expanded) {
-            CodeLine("User event code", userCode, userBusy, onCopyUser, onNewUser)
+            CodeLine("User event code", userCode, userBusy, onCopyUser, onNewUser, onShowUserQr)
             if (showAdminCode) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Title.copy(alpha = 0.15f)))
                 CodeLine("Admin event code", adminCode, adminBusy, onCopyAdmin, onNewAdmin)
@@ -774,10 +830,24 @@ private fun EventCodesCard(
 }
 
 @Composable
-private fun CodeLine(label: String, code: String?, busy: Boolean, onCopy: () -> Unit, onNew: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun CodeLine(
+    label: String,
+    code: String?,
+    busy: Boolean,
+    onCopy: () -> Unit,
+    onNew: () -> Unit,
+    onShowQr: (() -> Unit)? = null
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InkSoft)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = InkSoft)
+                if (code != null && onShowQr != null) {
+                    IconButton(onClick = onShowQr, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.QrCode2, contentDescription = "Show event join QR", tint = Title, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
             Text(
                 code ?: "No code yet",
                 style = MaterialTheme.typography.titleLarge,
