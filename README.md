@@ -1,194 +1,247 @@
-<h1 align="center">
-  </table><img width="2200" height="500" alt="banner" src="https://github.com/user-attachments/assets/2c2937b9-05ec-4d12-ab4b-39b5995692cc" />
-</h1>
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/2c2937b9-05ec-4d12-ab4b-39b5995692cc" alt="Meeticulous - your pocket-sized event companion" width="100%">
+</p>
+
+<p align="center">
+  <i>An Android event companion for attendees and organizers<br>Join. Plan. Connect.</i>
+</p>
 
 <div align="center">
 
-<img src="https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white">
-<img src="https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white">
-<img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white">
-<img src="https://img.shields.io/badge/Backend-Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black">
+![Kotlin](https://img.shields.io/badge/Kotlin-B46A72?style=for-the-badge&logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-7d8c5c?style=for-the-badge&logo=jetpackcompose&logoColor=white)
+![Material 3](https://img.shields.io/badge/Material_3-2D3A47?style=for-the-badge&logo=materialdesign&logoColor=white)
+![Firebase Auth](https://img.shields.io/badge/Firebase_Auth-B46A72?style=for-the-badge&logo=firebase&logoColor=white)
+![Firestore](https://img.shields.io/badge/Cloud_Firestore-7d8c5c?style=for-the-badge&logo=firebase&logoColor=white)
+![FCM](https://img.shields.io/badge/Push-Cloud_Messaging-2D3A47?style=for-the-badge&logo=firebase&logoColor=white)
+
+![Platform](https://img.shields.io/badge/Platform-Android_8.0+-6f8299?style=flat-square&logo=android&logoColor=white)
+![Architecture](https://img.shields.io/badge/Architecture-MVVM-6f8299?style=flat-square)
+![Gradle](https://img.shields.io/badge/Gradle-6f8299?style=flat-square&logo=gradle&logoColor=white)
+![Android Studio](https://img.shields.io/badge/Android_Studio-6f8299?style=flat-square&logo=androidstudio&logoColor=white)
+![QR](https://img.shields.io/badge/QR-ZXing-6f8299?style=flat-square)
+![Roles](https://img.shields.io/badge/Roles-Attendee_%26_Organizer-F7C8D3?style=flat-square&labelColor=B46A72)
+
+<br>
+
 </div>
 
-<br/>
+<img src="docs/divider.svg" width="100%" alt="">
 
-## 📖 About the Project
+# 📖 About Meeticulous
 
-<div align="justify">
+> *Meet + meticulous.* Every event, neatly in order.
 
-<strong>Meeticulous</strong> is an Android application designed to make attending and organizing events simpler. It is developed in Kotlin with Jetpack Compose for the user interface, while Firebase (Authentication and Cloud Firestore) provides secure sign-in and real-time data storage. The app wears a warm, handcrafted "bullet journal" look, with vanilla paper, blush and sage tones, dotted grids, and pinned notices, to keep event information friendly and easy to read.
+**Meeticulous** is an **Android event companion app** for attendees and organizers. Join an event with a code, follow the program, get announcements the moment they are posted, and connect with other participants through QR-based digital cards, all wrapped in a warm, handcrafted **bullet-journal** look.
 
-The app serves two kinds of users from a single install. <strong>Attendees</strong> join events using a code, follow the program, receive announcements, and connect with other participants through QR-based digital cards. <strong>Organizers</strong> create events, build the schedule, post announcements, and invite co-organizers. The main goal is to give small communities, student organizations, seminars, and volunteer groups an organized way to run events and keep everyone informed, so that nobody misses a session or an update.
+It is built in **Kotlin** with **Jetpack Compose** for the interface, while **Firebase** (Authentication and Cloud Firestore) provides secure sign-in and real-time data storage.
 
-</div>
-<br/>
+Small communities, student organizations, seminars, and volunteer groups often juggle schedules in chat threads and spreadsheets, and attendees miss sessions or updates. Meeticulous puts **the schedule, announcements, push notifications, and networking** in one friendly place, with **two sides in a single install**.
 
-## ✨ Key Features
+<table>
+<tr>
+<td width="50%">
 
-<div align="justify">
+### 🙋 For Attendees
+
+- 🎟️ **Join** events using a code
+- 🗓️ **Follow** the program and build *My Program*
+- 🔔 **Get notified** with push notifications and alerts
+- 🤝 **Connect** by scanning QR digital cards
+- 👤 **Personalize** your profile and photo
+
+</td>
+<td width="50%">
+
+### 🎤 For Organizers
+
+- 🛠️ **Create** events with date, time and venue
+- 📋 **Build** the schedule activity by activity
+- 📣 **Post** announcements to everyone who joined
+- 🧑‍🤝‍🧑 **Invite** co-organizers with an admin code
+- 📊 **Monitor** what is happening now and what is next
+
+</td>
+</tr>
+</table>
+
+### 🎯 Why it matters
+
+Events run better when everyone knows what is happening and when. Meeticulous gives small organizations an organized, reliable way to run events and keep people informed, so that nobody misses a session or an update.
+
+<img src="docs/divider.svg" width="100%" alt="">
+
+# ✨ Features
 
 Meeticulous brings the whole event experience, from joining to networking, into one pocket-sized app.
 
+| | Feature | What it does |
+|:---:|---|---|
+| 🔐 | **Accounts & Dual Roles** | Sign up with name, email and password, verify your email, then choose the **Attendee** or **Organizer** side. Your choice is remembered on the device. |
+| 🎟️ | **Join with Codes** | Every event has a short join code. Organizers can regenerate it any time, and the old code stops working for new attendees. |
+| 🧑‍🤝‍🧑 | **Admin Codes** | A separate admin code lets trusted co-organizers help manage an event. Attendees can never read it. |
+| 🗓️ | **Program & Schedule** | Activities with title, time, venue, speaker and description, automatically labeled **Upcoming**, **Ongoing** or **Completed**. |
+| ⭐ | **My Program** | Attendees pick the sessions they plan to attend and build a personal schedule. |
+| ⚠️ | **Conflict Detection** | Overlapping sessions are flagged. Back-to-back sessions are not treated as conflicts. |
+| 🔔 | **Push Notifications** | Attendees are notified on their phone through **Firebase Cloud Messaging**. |
+| 📣 | **Announcements & Alerts** | A rich-text composer (bold, bullet and numbered lists) for organizers. Attendees get a merged alerts feed with read and unread tracking. |
+| 🧹 | **Private Delete** | Deleting an alert only hides it for that user. The organizer's original post is never touched. |
+| 🤝 | **QR Connect** | A personal QR card (vCard) with a built-in scanner. Scanned contacts are saved to your connections with quick links to their socials. |
+| 👤 | **Profile** | Name, username, social handles, and a drag-and-pinch circular photo cropper, with a guard against unsaved changes. |
+| 🛠️ | **Event Management** | Create events (no past dates), edit the program with live validation, and view a filterable schedule across all your events. |
+| 🛡️ | **Server-side Security** | Firestore Security Rules decide who can read or change what, for creators, admins, members and signed-in users. |
+| 🎨 | **Journal Theme** | Vanilla paper, blush and sage tones, dotted grids and pinned notices make event details friendly to read. |
+
 <details>
-  <summary> 🔐 Authentication & Dual Roles </summary>
-<p>
+<summary><b>🔎 Feature details</b></summary>
+<br>
 
-Accounts are handled through Firebase Authentication. Users sign up with their name, email, and password, then confirm their email address on a verification screen before entering the app. On the sign-in screen, users choose which side of the app to enter, and the choice is remembered on the device.
+#### 🔐 Authentication & Dual Roles
+Accounts are handled through Firebase Authentication. Users sign up with their name, email, and password, then confirm their email on a verification screen before entering the app. On the sign-in screen, users choose which side of the app to enter, and the choice is remembered on the device.
+- **Attendee:** joins events, follows the program, reads alerts, and connects with others.
+- **Organizer:** creates and manages events, schedules activities, and posts announcements.
+- **Email verification:** new accounts must verify their email, and the app re-checks automatically every few seconds.
+- **Password reset:** request a reset link straight from the sign-in screen.
 
-* **`Attendee`** – Joins events, follows the program, reads alerts, and connects with others.
-* **`Organizer`** – Creates and manages events, schedules activities, and posts announcements.
-* **`Email Verification`** – New accounts must verify their email, and the app re-checks automatically every few seconds.
-* **`Password Reset`** – Users can request a reset link straight from the sign-in screen.
-</p>
+#### 🎟️ Join Events with Codes
+Every event is protected by a short join code generated by the organizer. Once an attendee joins, the event appears across their dashboard, program, and alerts.
+- **User event code:** lets attendees join an event.
+- **Admin event code:** lets trusted co-organizers help manage an event, stored separately so attendees can never read it.
+- **Event switching:** users who joined several events can switch between them.
+
+#### 🗓️ Program & Schedule
+The Program tab shows an event's activities, each with a title, time, venue, speaker, and description. Statuses are refreshed continuously so users always know what is happening now.
+- **Status tracking:** activities are labeled Upcoming, Ongoing, or Completed.
+- **My Program:** attendees pick the sessions they plan to attend.
+- **Conflict detection:** selected activities that overlap in time are flagged, while back-to-back sessions are not.
+- **Filter & sort:** organizers can filter their combined schedule by event, date, and status.
+
+#### 📣 Announcements & Alerts
+Organizers post announcements to everyone who joined an event, optionally tied to a specific activity. Each attendee manages their own copy in the Alerts screen.
+- **Rich text composer:** supports **bold**, bullet lists, and numbered lists.
+- **Read / unread:** each attendee tracks which alerts they have read.
+- **Private delete:** deleting an alert only hides it for that user.
+- **Multi-event feed:** alerts from all joined events are merged into one list.
+
+#### 🤝 QR Connect
+Each attendee has a personal QR code that holds a digital contact card (vCard). Scanning another attendee's code saves them to a personal list of connections.
+- **My QR card:** shows the user's name, username, photo, and QR code.
+- **Built-in scanner:** uses the camera to scan other attendees' codes, locked to portrait.
+- **Social links:** supports LinkedIn, Instagram, Facebook, and GitHub, and builds safe `http(s)` links only.
+- **Connections:** saved scans are stored under the user's own profile.
+
+#### 👤 Profile Management
+- **Photo cropper:** drag and pinch to frame a circular profile photo.
+- **Account security:** changing email or password asks for the current password first.
+- **Unsaved changes guard:** a confirmation dialog appears when leaving the profile with pending edits.
+
+#### 🛠️ Event Management (Organizers)
+- **Create event:** name, date, start and end time, and venue are required, while organizer name and description are optional. Events cannot be scheduled in the past.
+- **Program editor:** add, edit, and delete activities, with live scheduling validation.
+- **Organizer dashboard:** shows how many events are handled, what is happening right now, and the nearest upcoming event.
+- **Co-organizers:** admins who joined with the admin code are listed, and only the event creator can remove them.
+
+#### 🛡️ Firestore Security Rules
+Access control is enforced on the server through `firestore.rules`, not just in the app.
+- **Role-aware access:** separate permissions for creators, admins, members, and signed-in users.
+- **Code validation:** joining requires a valid code that points to the matching event.
+- **Per-user data:** personal program, alert state, and joined events are readable only by their owner.
+
 </details>
 
-<details>
-  <summary> 🎟️ Join Events with Codes </summary>
-<p>
+<img src="docs/divider.svg" width="100%" alt="">
 
-Every event is protected by a short join code generated by the organizer. Attendees enter the code to join, and the event then appears across their dashboard, program, and alerts. Organizers can regenerate a code at any time, and the old code immediately stops working for new attendees.
+# 🛠️ How It Works
 
-* **`User Event Code`** – Lets attendees join an event.
-* **`Admin Event Code`** – Lets trusted co-organizers help manage an event. It is stored separately so attendees can never read it.
-* **`Event Switching`** – Users who joined several events can switch between them.
-</p>
-</details>
+| | Step | 🙋 Attendee | 🎤 Organizer |
+|:---:|---|---|---|
+| 🕵️ | **Sign in & verify** | Choose the Attendee side, sign up with your name, email and password, and confirm your email. The app unlocks automatically. Forgot your password? Request a reset link from the sign-in form. | Choose the Organizer side, sign up, and confirm your email. A reset link is available from the sign-in form. |
+| 🏠 | **Home** | Event details as a pinned notice on a bulletin board, plus a notebook-style list of joined events. | Events handled, activities happening now, and the nearest upcoming event with its program. |
+| 🎟️ | **Events** *(calendar button)* | Enter a join code to join an event, or switch between joined events. | Create an event, open an existing one, or join as a co-organizer with an admin code. |
+| 🗓️ | **Program** | Browse the schedule, add sessions to *My Program*, and see clashes at a glance. | View the schedule across all owned events, then open one to edit its program. |
+| 🔔 | **Alerts** *(bell button)* | Read, select and clear alerts, and receive push notifications. | Compose announcements for an event and review the ones already sent. |
+| 🤝 | **Connect** | Show your QR card or scan someone else's. | *(Attendee feature)* |
+| 👤 | **Profile** | Edit your details and photo, then sign out when you are done. | Edit your details and photo, then sign out when you are done. |
 
-<details>
-  <summary> 🗓️ Program & Schedule </summary>
-<p>
+<img src="docs/divider.svg" width="100%" alt="">
 
-The Program tab shows the full schedule of an event as a list of activities, each with a title, time, venue, speaker, and description. Statuses are refreshed continuously so users always know what is happening now.
+# 🎨 Design & Usability
 
-* **`Status Tracking`** – Activities are labeled Upcoming, Ongoing, or Completed.
-* **`My Program`** – Attendees can pick the sessions they plan to attend and build a personal schedule.
-* **`Conflict Detection`** – Selected activities that overlap in time are flagged. Back-to-back sessions are not treated as conflicts.
-* **`Filter & Sort`** – Organizers can filter their combined schedule by event, date, and status.
-</p>
-</details>
+Meeticulous is designed to feel like a **bullet journal for your event**: calm, tidy, and easy to scan. Every screen shares the same visual language and gives clear feedback.
 
-<details>
-  <summary> 📣 Announcements & Alerts </summary>
-<p>
+### 🖌️ The Palette
 
-Organizers can post announcements to everyone who joined an event, optionally tied to a specific activity. Attendees receive them in the Alerts screen, where each user manages their own copy.
+| Color | Name | Hex | Used for |
+|:---:|---|---|---|
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-FFF7E6?style=flat-square) | **Vanilla Cream** | `#FFF7E6` | Paper backgrounds and cards |
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-F7C8D3?style=flat-square) | **Blush Petal** | `#F7C8D3` | Soft highlights and notes |
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-B46A72?style=flat-square) | **Rosewood** | `#B46A72` | Headings, borders and accents |
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-A8B58A?style=flat-square) | **Sage Leaf** | `#A8B58A` | Stitched lines and positive states |
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-A9B7C6?style=flat-square) | **Misty Sky** | `#A9B7C6` | Dotted grids and secondary notes |
+| ![](https://img.shields.io/badge/%20%20%20%20%20%20-2D3A47?style=flat-square) | **Midnight Lagoon** | `#2D3A47` | Body text and contrast |
 
-* **`Rich Text Composer`** – Supports **bold**, bullet lists, and numbered lists.
-* **`Read / Unread`** – Each attendee tracks which alerts they have read.
-* **`Private Delete`** – Deleting an alert only hides it for that user. The organizer's original post is never touched.
-* **`Multi-Event Feed`** – Alerts from all joined events are merged into one list.
-</p>
-</details>
+### 📐 Design Focus
 
-<details>
-  <summary> 🤝 QR Connect </summary>
-<p>
+| Screen | Design focus |
+|---|---|
+| 🔐 **Sign In** | A clear Attendee / Organizer choice and guided email verification |
+| 🏠 **Home** | Pinned-notice and notebook styling that puts the key event details first |
+| 🎟️ **Events** | One simple action to join, create, or switch events |
+| 🗓️ **Program** | Status labels and conflict warnings that make a busy schedule easy to scan |
+| 🔔 **Alerts** | Read and unread states with a single merged feed across events |
+| 🤝 **Connect** | A scannable QR card and a built-in scanner, locked to portrait for ease of use |
+| 👤 **Profile** | Familiar editing with confirmation before losing unsaved changes |
 
-Each attendee has a personal QR code that holds a digital contact card (vCard). Scanning another attendee's code saves them to a personal list of connections, along with quick links to their social profiles.
+<img src="docs/divider.svg" width="100%" alt="">
 
-* **`My QR Card`** – Displays the user's name, username, photo, and QR code.
-* **`Built-in Scanner`** – Uses the camera to scan other attendees' codes (locked to portrait for easy use).
-* **`Social Links`** – Supports LinkedIn, Instagram, Facebook, and GitHub, and builds safe `http(s)` links only.
-* **`Connections`** – Saved scans are stored under the user's own profile.
-</p>
-</details>
+# 🏗️ System Architecture
 
-<details>
-  <summary> 👤 Profile Management </summary>
-<p>
+Meeticulous follows a **Client + Backend-as-a-Service** model. Compose screens observe state exposed by ViewModels, and the ViewModels read and write directly to Firebase. Security Rules act as the server-side gatekeeper for every request.
 
-Users can personalize their profile with a name, username, social handles, and a cropped profile photo. The editor warns about unsaved changes before leaving the page.
+**Meeticulous as a mobile system**
 
-* **`Photo Cropper`** – Drag and pinch to frame a circular profile photo.
-* **`Account Security`** – Changing email or password asks for the current password first.
-* **`Unsaved Changes Guard`** – Confirmation dialog appears when leaving the profile with pending edits.
-</p>
-</details>
+| | Concern | How Meeticulous handles it |
+|:---:|---|---|
+| 📱 | **Client** | Native Android app with a Jetpack Compose navigation host |
+| 🧠 | **State** | MVVM: ViewModels expose read-only `StateFlow` to the UI |
+| 🔐 | **Accounts** | Firebase Authentication with email verification and password reset |
+| 💾 | **Data** | Cloud Firestore with real-time updates |
+| 🛡️ | **Access control** | Firestore Security Rules for creators, admins, members and signed-in users |
+| 🔔 | **Notifications** | Firebase Cloud Messaging push notifications |
+| 📷 | **QR** | ZXing for the scanner, vCard for the digital card |
+| 📦 | **Distribution** | Debug APK built with Android Studio and installed on the phone |
 
-<details>
-  <summary> 🛠️ Event Management (Organizers) </summary>
-<p>
+**App layering:** `Data models → ViewModels → Compose screens`
 
-Organizers have a full set of tools for planning and running events.
+### 🧰 Tech Stack
 
-* **`Create Event`** – Name, date, start and end time, and venue are required. Organizer name and description are optional. Events cannot be scheduled in the past.
-* **`Program Editor`** – Add, edit, and delete activities, with live scheduling validation.
-* **`Organizer Dashboard`** – Shows how many events are handled, what is happening right now, and the nearest upcoming event.
-* **`Co-Organizers`** – Admins who joined with the admin code are listed, and only the event creator can remove them.
-</p>
-</details>
+| Layer | Technology | Used for |
+|---|---|---|
+| **Language** | Kotlin 2.4.10 | All app logic, ViewModels, and UI code |
+| **UI** | Jetpack Compose (BOM 2026.02.01), Material 3, Material Icons | Declarative screens and the custom journal theme |
+| **Navigation** | Navigation Compose 2.8.5 | Moving between tabs and screens |
+| **Architecture** | MVVM with Lifecycle ViewModel and StateFlow | Holding and exposing screen state |
+| **Auth** | Firebase Authentication 25.0.0 | Sign up, sign in, email verification, and password reset |
+| **Database** | Cloud Firestore 27.1.0 | Events, programs, announcements, and profiles, with real-time updates |
+| **Security** | Firestore Security Rules | Server-side, role-aware access control |
+| **Push** | Firebase Cloud Messaging 26.0.1 | Push notifications to attendees |
+| **Storage** | Firebase Cloud Storage 23.0.0 | File storage support |
+| **QR Code** | ZXing Android Embedded 4.3.0 | Generating and scanning attendee QR cards |
+| **Images** | AndroidX ExifInterface 1.4.2 | Correct photo orientation in the profile cropper |
+| **Build** | Android Gradle Plugin 9.5.1, Gradle (Kotlin DSL), Google Services plugin 4.5.0 | Building and packaging the app |
+| **Platform** | Android 8.0+ (Min SDK 26, Target SDK 37) | Supported devices |
 
-<details>
-  <summary> 🛡️ Firestore Security Rules </summary>
-<p>
+#### 📂 How the project is organized
 
-Access control is enforced on the server through `firestore.rules`, not just in the app. Event data can only be read by members and organizers of that event, profiles can only be edited by their owner, and creator-only actions are protected at the database level.
-
-* **`Role-Aware Access`** – Separate permissions for creators, admins, members, and signed-in users.
-* **`Code Validation`** – Joining requires a valid code that points to the matching event.
-* **`Per-User Data`** – Personal program, alert state, and joined events are readable only by their owner.
-</p>
-</details>
-
-</div>
-<br/>
-
-## 🛠️ How It Works
-
-<p>
-
-### 1. 🕵️ Sign In & Verify
-The app opens on the **Sign-In Screen**, where users choose the **Attendee** or **Organizer** side.
-
-* **Create an Account:** Sign up with your first name, last name, email, and password.
-* **Verify Your Email:** A verification email is sent, and the app unlocks automatically once the email is confirmed.
-* **Forgot Password:** Request a reset link directly from the sign-in form.
-
-### 2. 🏠 Home Dashboard
-After signing in, users land on **Home**, which acts as the command center.
-
-* **Attendees:** See event details styled as a pinned notice on a bulletin board, plus a notebook-style list of all joined events.
-* **Organizers:** See the number of events handled, activities happening now, and the nearest upcoming event with its upcoming program.
-
-### 3. 🎟️ Events
-The calendar button in the top bar opens **Events**.
-
-* **Attendees:** Enter a join code to join an event or switch between joined events.
-* **Organizers:** Create a new event, open an existing one, or join another event as a co-organizer with an admin code.
-
-### 4. 🗓️ Program
-The **Program** tab lists every activity of the selected event.
-
-* **Attendees:** Browse the schedule, add sessions to *My Program*, and see clashes at a glance.
-* **Organizers:** View the full schedule across all owned events, then open an event to edit its program.
-
-### 5. 🔔 Alerts & Announcements
-The bell button in the top bar opens **Alerts** (attendees) or **Announcements** (organizers).
-
-* **Attendees:** Read, select, and clear alerts.
-* **Organizers:** Compose a new announcement for an event and review the ones already sent.
-
-### 6. 🤝 Connect
-Attendees open the **Connect** tab to show their own QR card or scan someone else's.
-
-### 7. 👤 Profile & Sign Out
-The **Profile** tab lets users edit their details and photo. Signing out ends the session and returns to the sign-in screen.
-</p>
-<br/>
-
-## 📂 Project Structure
-
-<div align="justify">
-
-<p>
-Meeticulous is a single-module Android project (`app`) that follows an <strong>MVVM</strong> pattern. The <code>data</code> package holds the plain models, the <code>viewmodel</code> package holds the state and Firebase logic, and the <code>ui</code> package holds the Jetpack Compose screens. The UI is divided into <code>user</code> (attendee) and <code>organizer</code> screens, which share one navigation shell. To better understand the structure of the project, the discussion is divided into three sections: the system architecture, the project structure diagram, and the package breakdown.
-</p>
+Meeticulous is a single-module Android project (`app`) that follows an **MVVM** pattern. The `data` package holds the plain models, the `viewmodel` package holds the state and Firebase logic, and the `ui` package holds the Jetpack Compose screens. The UI is divided into `user` (attendee) and `organizer` screens, which share one navigation shell. The details below cover the project structure, the data and ViewModels, the user interface, and the Firebase data model.
 
 <details>
-  <summary>Project Diagram</summary>
+<summary><b>📁 Project structure</b></summary>
 
 <pre>
 Meeticulous/
+│
+├── 📁 docs/                       # README graphics
 │
 ├── 📁 app/
 │   │
@@ -280,73 +333,59 @@ Meeticulous/
 </details>
 
 <details>
-  <summary> Data & ViewModels </summary>
-<p>
+<summary><b>📦 Data & ViewModels</b></summary>
+<br>
 
 The data and ViewModel packages hold the information model and the logic that talks to Firebase.
 
-#### 📦 Data Models
-Plain Kotlin data classes that map directly to Firestore documents.
-* **`EventInfo.kt`** – An event's name, description, date, venue, times, join code, and organizer ID.
-* **`EventActivity.kt`** – A single program item with title, times, venue, speaker, and description.
-* **`EventAnnouncement.kt`** – An announcement with title, message, timestamp, and event ID.
+**Data models** are plain Kotlin data classes that map directly to Firestore documents.
 
-#### 🧠 ViewModels
-Each ViewModel owns the state of one feature and exposes it to the UI.
-* **`AuthViewModel.kt`** – Sign in, sign up, email verification, and password reset.
-* **`SessionState.kt`** – Remembers whether the user is on the attendee or organizer side.
-* **`EventListViewModel.kt`** / **`HomeViewModel.kt`** – Joined events and dashboard data.
-* **`JoinViewModel.kt`** / **`AdminJoinViewModel.kt`** – Redeem user and admin codes.
-* **`EventCodeViewModel.kt`** / **`AdminCodeViewModel.kt`** – Generate and replace codes.
-* **`CreateEventViewModel.kt`** – Validates and saves new events.
-* **`ProgramViewModel.kt`** / **`EventProgramViewModel.kt`** / **`OrganizerProgramViewModel.kt`** – Read and edit schedules, including scheduling rules.
-* **`AlertsViewModel.kt`** / **`OrganizerAnnouncementViewModel.kt`** – Read, post, and manage announcements.
-* **`OrganizersViewModel.kt`** – Lists and removes co-organizers.
-* **`ProfileViewModel.kt`** – Profile details and photo.
-* **`QRViewModel.kt`** – vCard encoding and decoding, and saved connections.
-</p>
+| File | Purpose |
+|---|---|
+| `EventInfo.kt` | An event's name, description, date, venue, times, join code, and organizer ID |
+| `EventActivity.kt` | A single program item with title, times, venue, speaker, and description |
+| `EventAnnouncement.kt` | An announcement with title, message, timestamp, and event ID |
+
+**ViewModels** each own the state of one feature and expose it to the UI.
+
+| File | Purpose |
+|---|---|
+| `AuthViewModel.kt` | Sign in, sign up, email verification, and password reset |
+| `SessionState.kt` | Remembers whether the user is on the attendee or organizer side |
+| `EventListViewModel.kt` / `HomeViewModel.kt` | Joined events and dashboard data |
+| `JoinViewModel.kt` / `AdminJoinViewModel.kt` | Redeem user and admin codes |
+| `EventCodeViewModel.kt` / `AdminCodeViewModel.kt` | Generate and replace codes |
+| `CreateEventViewModel.kt` | Validates and saves new events |
+| `ProgramViewModel.kt` / `EventProgramViewModel.kt` / `OrganizerProgramViewModel.kt` | Read and edit schedules, including scheduling rules |
+| `AlertsViewModel.kt` / `OrganizerAnnouncementViewModel.kt` | Read, post, and manage announcements |
+| `OrganizersViewModel.kt` | Lists and removes co-organizers |
+| `ProfileViewModel.kt` | Profile details and photo |
+| `QRViewModel.kt` | vCard encoding and decoding, and saved connections |
+
 </details>
 
 <details>
-  <summary> User Interface (Jetpack Compose) </summary>
-<p>
+<summary><b>🖼️ User interface (Jetpack Compose)</b></summary>
+<br>
 
 The UI is built entirely with Jetpack Compose and Material 3, wrapped in a custom "journal" theme.
 
-#### 🧭 App Shell
-* **`MainActivity.kt`** – Entry point that applies the theme and loads the saved side.
-* **`MeeticulousApp.kt`** – Navigation host with the top bar and bottom tabs (Home, Program, Connect, Profile). Organizers see the same shell without the Connect tab.
-* **`SignInScreen.kt`** / **`VerifyEmailScreen.kt`** – Entry and email confirmation screens.
+| Area | Files |
+|---|---|
+| 🧭 **App shell** | `MainActivity.kt` (entry point and saved side) · `MeeticulousApp.kt` (navigation host, top bar, bottom tabs: Home, Program, Connect, Profile; organizers see the same shell without Connect) · `SignInScreen.kt` · `VerifyEmailScreen.kt` |
+| 🙋 **Attendee** (`ui/user`) | `DashboardScreen.kt` (bulletin board and event list) · `ProgramScreen.kt` (schedule, My Program, conflicts) · `AlertScreen.kt` (alerts feed) · `QRScreen.kt` (QR card, scanner, connections) · `ProfileScreen.kt` (editor and photo cropper) · `ModeScreen.kt` (join with a code) |
+| 🎤 **Organizer** (`ui/organizer`) | `OrganizerDashboardScreen.kt` · `CreateEventScreen.kt` · `ManageEventContent.kt` (codes, co-organizers, program editor) · `OrganizerProgramScreen.kt` · `OrganizerAnnouncementScreen.kt` · `OrganizerProfileScreen.kt` · `OrganizerEventScreen.kt` |
+| 🎨 **Theme** | `Color.kt` (the six-color palette) · `Theme.kt` · `Type.kt` |
 
-#### 🙋 Attendee Screens (`ui/user`)
-* **`DashboardScreen.kt`** – Bulletin-board event details and notebook-style event list.
-* **`ProgramScreen.kt`** – Schedule, My Program, and conflict detection.
-* **`AlertScreen.kt`** – Alerts feed with select, read, and clear actions.
-* **`QRScreen.kt`** – Personal QR card, scanner, and connections.
-* **`ProfileScreen.kt`** – Profile editor with circular photo cropper.
-* **`ModeScreen.kt`** – Join an event with a code.
-
-#### 🎤 Organizer Screens (`ui/organizer`)
-* **`OrganizerDashboardScreen.kt`** – Events handled, happening now, and next up.
-* **`CreateEventScreen.kt`** – New event form with date and time pickers.
-* **`ManageEventContent.kt`** – Codes, co-organizers, and the full program editor.
-* **`OrganizerProgramScreen.kt`** – Combined, filterable schedule of owned events.
-* **`OrganizerAnnouncementScreen.kt`** – Announcement composer and history.
-* **`OrganizerProfileScreen.kt`** / **`OrganizerEventScreen.kt`** – Profile and events entry points.
-
-#### 🎨 Theme
-* **`Color.kt`** – Palette: Vanilla Cream, Blush Petal, Rosewood, Sage Leaf, Misty Sky, and Midnight Lagoon.
-* **`Theme.kt`** / **`Type.kt`** – Material 3 theme and typography.
-</p>
 </details>
 
 <details>
-  <summary> Firebase Data Model </summary>
-<p>
+<summary><b>🔥 Firebase data model</b></summary>
+<br>
 
 Meeticulous uses the following Cloud Firestore structure. Access to each path is controlled by `firestore.rules`.
 
-<pre>
+```
 events/{eventId}
  ├── members/{userId}          ← attendees who joined
  └── admins/{userId}           ← co-organizers
@@ -363,275 +402,80 @@ users/{userId}
  ├── joinedEvents/{eventId}
  ├── myProgram/{activityId}
  └── alertState/{announcementId}
-</pre>
-</p>
-</details>
-
-</div>
-<br/>
-
-## 🖥️ System Requirements
-
-To ensure **Meeticulous** builds and runs smoothly, please refer to the following specifications.
-
-### 🔩 Hardware Requirements
-
-<table width="100%">
-  <tr>
-    <th align="left" width="33%">Requirement</th>
-    <th align="left" width="33%">Minimum</th>
-    <th align="left" width="33%">Recommended</th>
-  </tr>
-
-  <tr>
-    <td> <strong>⚙️ Processor</strong> </td>
-    <td>Quad-core 2.0 GHz</td>
-    <td>Octa-core 2.5 GHz+</td>
-  </tr>
-  <tr>
-    <td> <strong>🐏 RAM</strong> </td>
-    <td>4 GB</td>
-    <td>8 GB+</td>
-  </tr>
-  <tr>
-    <td> <strong>💿 Storage</strong> </td>
-    <td>500 MB (For the APK File)</td>
-    <td>500 MB </td>
-  </tr>
-  <tr>
-    <td> <strong>⭐ Display</strong> </td>
-    <td>1280 x 800</td>
-    <td>1920 x 1080</td>
-  </tr>
-</table>
-
-### 📺 Software Prerequisites
-
-Before running Meeticulous in **Android Studio**, ensure you have the following installed:
-
-<table width="100%">
-  <tr>
-    <th align="left" width="50%">Requirement</th>
-    <th align="left" width="50%">Specification</th>
-  </tr>
-
-  <tr>
-    <td> <strong>🧰 IDE </strong> </td>
-    <td> Android Studio (version compatible with Android Gradle Plugin 9.5.1) </td>
-  </tr>
-  <tr>
-    <td> <strong>🟣 Language </strong> </td>
-    <td> Kotlin 2.4.10 </td>
-  </tr>
-  <tr>
-    <td> <strong>🎨 UI Toolkit </strong> </td>
-    <td> Jetpack Compose (BOM 2026.02.01) with Material 3 </td>
-  </tr>
-  <tr>
-    <td> <strong>📱 Android Version </strong> </td>
-    <td> Min SDK 26 (Android 8.0) • Target SDK 37 </td>
-  </tr>
-  <tr>
-    <td> <strong>🔥 Backend </strong> </td>
-    <td> Firebase Authentication, Cloud Firestore, Cloud Messaging, and Cloud Storage </td>
-  </tr>
-  <tr>
-    <td> <strong>📷 QR Scanning </strong> </td>
-    <td> ZXing Android Embedded 4.3.0 </td>
-  </tr>
-  <tr>
-    <td> <strong>🧭 Navigation </strong> </td>
-    <td> Navigation Compose 2.8.5 </td>
-  </tr>
-</table>
-<br/>
-
-## 🚀 Getting Started
-
-<div align="justify">
-Quick setup guide for running Meeticulous locally.
-
-### 🛠️ Installation & Setup
-
-#### 1. Clone the Repository
-```bash
-git clone https://github.com/your-username/Meeticulous.git
-cd Meeticulous
 ```
 
-#### 2. Create a Firebase Project
-- Go to the [Firebase Console](https://console.firebase.google.com/) and create a new project.
-- Add an **Android app** with the package name `com.example.meeticulous`.
-- Enable **Authentication** with the *Email/Password* provider.
-- Create a **Cloud Firestore** database.
-
-#### 3. Add the Firebase Config File
-Download `google-services.json` from your Firebase project and place it inside the `app/` folder:
-
-```
-Meeticulous/
-└── app/
-    └── google-services.json
-```
-
-> This file is listed in `.gitignore`, so it is never committed to the repository.
-
-#### 4. Publish the Security Rules
-Copy the contents of `firestore.rules` into **Firestore Database → Rules** in the Firebase Console, then click **Publish**. Alternatively, with the Firebase CLI:
-
-```bash
-firebase deploy --only firestore:rules
-```
-
-#### 5. Open and Sync the Project
-- Open the project folder in **Android Studio**.
-- Wait for **Gradle Sync** to finish.
-
-#### 6. Run the App
-- Start an emulator or connect an Android device (Android 8.0 or higher).
-- Click **Run ▶️**, or use:
-
-```bash
-./gradlew installDebug
-```
-
-#### 7. Try It Out
-- Create an account and verify your email.
-- Sign in as an **Organizer**, create an event, and copy its join code.
-- Sign in as an **Attendee** (on another account or device) and join with that code.
-
-#### ⚠️ Note
-- A real **internet connection** is required, since all data is stored in Firebase.
-- The QR scanner needs **camera permission** on the device.
-- Without `google-services.json` the app will not build.
-
-</div>
-<br/>
-
-## 🖥️ Program Snapshots
-<div align="justify">
-
-This section provides a visual overview of the Meeticulous user interface.
-<br/>
-
-<details>
-  <summary> Sign In </summary>
-<p> </p>
-<img width="360" alt="signin" src="docs/screenshots/signin.png" />
 </details>
 
-<details>
-  <summary> Home </summary>
-<p> </p>
+<img src="docs/divider.svg" width="100%" alt="">
 
-### `Attendee View`
-<img width="360" alt="home-attendee" src="docs/screenshots/home-attendee.png" />
-<p> </p>
+# 🖥️ System Requirements
 
-### `Organizer View`
-<img width="360" alt="home-organizer" src="docs/screenshots/home-organizer.png" />
-</details>
+To make sure **Meeticulous** installs and runs smoothly, please refer to the following specifications.
 
-<details>
-  <summary> Program </summary>
-<p> </p>
+| | Requirement | Minimum | Recommended |
+|:---:|---|---|---|
+| ⚙️ | **Processor** | Quad-core 2.0 GHz | Octa-core 2.5 GHz+ |
+| 🐏 | **RAM** | 4 GB | 8 GB+ |
+| 💿 | **Storage** | 500 MB (for the APK file) | 500 MB |
+| ⭐ | **Display** | 1280 x 800 | 1920 x 1080 |
+| 🤖 | **Android** | 8.0 (Oreo) | 8.0 or higher |
+| 🌐 | **Network** | Internet connection | Stable Wi-Fi or mobile data |
 
-### `Attendee View`
-<img width="360" alt="program-attendee" src="docs/screenshots/program-attendee.png" />
-<p> </p>
+<img src="docs/divider.svg" width="100%" alt="">
 
-### `Organizer View`
-<img width="360" alt="program-organizer" src="docs/screenshots/program-organizer.png" />
-</details>
+# 🌱 Future Enhancements
 
-<details>
-  <summary> Alerts & Announcements </summary>
-<p> </p>
-<img width="360" alt="alerts" src="docs/screenshots/alerts.png" />
-</details>
+Meeticulous already delivers push notifications. To make it even better for real-world events, these are the next steps:
 
-<details>
-  <summary> Connect (QR) </summary>
-<p> </p>
-<img width="360" alt="connect" src="docs/screenshots/connect.png" />
-</details>
+| | Idea | What it would add |
+|:---:|---|---|
+| ⏰ | **Session Reminders** | Notify attendees shortly before the sessions in their *My Program*, building on the existing push notifications. |
+| ✅ | **QR Check-In** | Let organizers scan attendee QR codes at the door for faster registration and attendance tracking. |
+| 📊 | **Event Analytics** | Show organizers attendee counts, most-selected sessions, and announcement reach. |
+| 🍏 | **iOS Version** | Bring Meeticulous to iPhone users. |
 
-<details>
-  <summary> Other Screens </summary>
-<p> </p>
+<img src="docs/divider.svg" width="100%" alt="">
 
-### `Create Event`
-<img width="360" alt="create-event" src="docs/screenshots/create-event.png" />
-<p> </p>
+<a id="the-developers"></a>
+# 👥 The Developers
 
-### `Manage Event`
-<img width="360" alt="manage-event" src="docs/screenshots/manage-event.png" />
-<p> </p>
+From first sketch to first event, meet the people behind Meeticulous.
 
-### `Join an Event`
-<img width="360" alt="join-event" src="docs/screenshots/join-event.png" />
-<p> </p>
-
-### `Profile`
-<img width="360" alt="profile" src="docs/screenshots/profile.png" />
-<p> </p>
-
-</details>
-
-</div>
-<br/>
-
-## 🌱 Future Enhancements
-<div align="justify">
-
-To further improve Meeticulous for real-world events, the following developments are recommended:
-<br/>
-<ul>
-  <li>
-  <strong>🔔 Push Notifications:</strong> Firebase Cloud Messaging is already part of the project. Connecting it to announcements would alert attendees the moment an organizer posts an update, even when the app is closed.
-  </li>
-
-  <li>
-  <strong>⏰ Session Reminders:</strong> Sending reminders shortly before the activities in an attendee's <em>My Program</em> would help them avoid missing sessions.
-  </li>
-
-  <li>
-  <strong>✅ QR Check-In:</strong> Letting organizers scan attendee QR codes at the door would make registration and attendance tracking faster.
-  </li>
-
-  <li>
-  <strong>📊 Event Analytics:</strong> Showing organizers the number of attendees, most-selected sessions, and announcement reach would support better planning for future events.
-  </li>
-
-  <li>
-  <strong>🍏 iOS & Offline Support:</strong> Expanding to iOS and caching the program for offline viewing would help attendees in venues with weak signal.
-  </li>
-</ul>
-
-## 💻 The Developers
-
-<table width="100%">
-  <tr>
-    <th align="left" width="33%">Role</th>
-    <th align="left" width="33%">Member</th>
-    <th align="left" width="33%">GitHub</th>
-  </tr>
-
-  <tr>
-    <td>Project Lead/Backend Developer 
+<table>
+<tr>
+<td align="center" width="33%">
+<a href="https://github.com/Invxty"><img src="https://github.com/Invxty.png?size=110" width="110" alt="John Nathaniel F. Abrigo"></a><br>
+<b>John Nathaniel F. Abrigo</b><br>
+<a href="https://github.com/Invxty">@Invxty</a><br>
+<sub>👑 Project Lead &amp; Backend Developer</sub>
 </td>
-    <td>Abrigo, John Nathaniel F.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
+<td align="center" width="33%">
+<a href="https://github.com/danirchvs"><img src="https://avatars.githubusercontent.com/u/191433397?v=4" width="110" alt="Danielle A. Balilla"></a><br>
+<b>Danielle A. Balilla</b><br>
+<a href="https://github.com/danirchvs">@danirchvs</a><br>
+<sub>🎨 Mobile App Developer (UI/UX)</sub>
+</td>
+<td align="center" width="33%">
+<a href="https://github.com/rexanthonyyy"><img src="https://github.com/rexanthonyyy.png?size=110" width="110" alt="Rex Anthony C. Castillano"></a><br>
+<b>Rex Anthony C. Castillano</b><br>
+<a href="https://github.com/rexanthonyyy">@rexanthonyyy</a><br>
+<sub>🗄️ Database Developer &amp; Documentation Specialist</sub>
+</td>
+</tr>
+</table>
 
-   <tr>
-    <td> Mobile App Developer (UI/UX)</td>
-    <td>Balilla, Danielle A.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
-  <tr>
-    <td>Database Developer/Documentation Specialist</td>
-    <td>Castillano, Rex Anthony C.</td>
-    <td><a href="https://github.com/your-username"><img src="https://img.shields.io/badge/your--username-181717?style=for-the-badge&logo=github&logoColor=white"/></a></td>
-  </tr>
+<img src="docs/divider.svg" width="100%" alt="">
 
+# 🌸 Acknowledgment
+
+We thank everyone who partake in developing this mobile application.
+
+<br>
+
+<div align="center">
+
+<i>Made with Android Studio.</i>
+<br><br>
+<b>Join. Plan. Connect.</b> 🗓️
+
+</div>
