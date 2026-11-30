@@ -54,6 +54,9 @@ object SessionState {
     private val _joinedLoaded = MutableStateFlow(false)
     val joinedLoaded: StateFlow<Boolean> = _joinedLoaded.asStateFlow()
 
+    private val _removedActiveEventId = MutableStateFlow<String?>(null)
+    val removedActiveEventId: StateFlow<String?> = _removedActiveEventId.asStateFlow()
+
     val targetEventIds: Flow<List<String>> =
         combine(_selectedEventIds, _joined) { selected, all ->
             val ids = all.map { it.eventId }
@@ -71,16 +74,29 @@ object SessionState {
 
     fun showAll() { _selectedEventIds.value = emptySet() }
     fun manageEvent(id: String?) { _managedEventId.value = id }
+    fun reportManagedEventRemoved(id: String) {
+        if (_managedEventId.value == id) {
+            _managedEventId.value = null
+            _removedActiveEventId.value = id
+        }
+    }
 
     fun setJoined(list: List<JoinedEvent>) {
-        _joined.value = list
+        val previousIds = _joined.value.mapTo(mutableSetOf()) { it.eventId }
         val joinedIds = list.mapTo(mutableSetOf()) { it.eventId }
+        val removedIds = previousIds - joinedIds
+        val activeRemoved = removedIds.firstOrNull { it in _selectedEventIds.value }
+            ?: removedIds.singleOrNull()?.takeIf { previousIds.size == 1 }
+        if (activeRemoved != null) _removedActiveEventId.value = activeRemoved
+        _joined.value = list
         _selectedEventIds.value = _selectedEventIds.value.intersect(joinedIds)
         _joinedLoaded.value = true
     }
+    fun consumeRemovedActiveEvent() { _removedActiveEventId.value = null }
     fun clearJoined() {
         _joined.value = emptyList()
         _joinedLoaded.value = false
+        _removedActiveEventId.value = null
     }
     fun reset() {
         _pendingOrganizer.value = null

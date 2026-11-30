@@ -546,7 +546,7 @@ private fun decodeBase64Image(base64: String): ImageBitmap? {
 }
 
 /** Black-on-white QR code, drawn at [size] px with a 1-module quiet zone. */
-private fun qrBitmap(text: String, size: Int = 768): Bitmap? = runCatching {
+internal fun qrBitmap(text: String, size: Int = 768): Bitmap? = runCatching {
     val hints = mapOf(
         EncodeHintType.MARGIN to 1,
         EncodeHintType.CHARACTER_SET to "UTF-8",

@@ -32,6 +32,8 @@ class EventListViewModel : ViewModel() {
 
     private val listeners = mutableListOf<ListenerRegistration>()
     private val joinedEventListeners = mutableMapOf<String, ListenerRegistration>()
+    private val attendeeMembershipListeners = mutableMapOf<String, ListenerRegistration>()
+    private val collaboratorMembershipListeners = mutableMapOf<String, ListenerRegistration>()
     private val missingEventIds = mutableSetOf<String>()
     private var joinedEntries = emptyList<com.google.firebase.firestore.DocumentSnapshot>()
 
@@ -60,6 +62,8 @@ class EventListViewModel : ViewModel() {
 
                 (joinedEventListeners.keys - eventIds).forEach { eventId ->
                     joinedEventListeners.remove(eventId)?.remove()
+                    attendeeMembershipListeners.remove(eventId)?.remove()
+                    collaboratorMembershipListeners.remove(eventId)?.remove()
                     missingEventIds.remove(eventId)
                 }
 
@@ -91,6 +95,65 @@ class EventListViewModel : ViewModel() {
                                 publishJoinedEntries(visibleEntries)
                             }
                     }
+
+                    val isAttendee = joinedEntries.any { entry ->
+                        (entry.getString("eventId") ?: entry.id) == eventId &&
+                            (entry.getBoolean("isAttendee") == true ||
+                                (entry.getBoolean("isAttendee") == null && entry.getBoolean("isCollaborator") != true))
+                    }
+                    if (isAttendee && eventId !in attendeeMembershipListeners) {
+                        val uid = auth.currentUser?.uid ?: return@forEach
+                        attendeeMembershipListeners[eventId] = db.collection("events").document(eventId)
+                            .collection("members").document(uid)
+                            .addSnapshotListener { membership, membershipError ->
+                                if (joinedEntries.none { (it.getString("eventId") ?: it.id) == eventId }) {
+                                    return@addSnapshotListener
+                                }
+                                if (membershipError != null) {
+                                    if (membershipError.code ==
+                                        com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                    ) {
+                                        handleRemovedAttendee(eventId)
+                                    }
+                                    return@addSnapshotListener
+                                }
+                                if (membership?.exists() == false && membership.metadata.isFromCache.not()) {
+                                    handleRemovedAttendee(eventId)
+                                }
+                            }
+                    } else if (!isAttendee) {
+                        attendeeMembershipListeners.remove(eventId)?.remove()
+                    }
+
+                    val isCollaborator = joinedEntries.any { entry ->
+                        (entry.getString("eventId") ?: entry.id) == eventId &&
+                            entry.getBoolean("isCollaborator") == true
+                    }
+                    if (isCollaborator && eventId !in collaboratorMembershipListeners) {
+                        val collaboratorUid = auth.currentUser?.uid ?: return@forEach
+                        collaboratorMembershipListeners[eventId] = db.collection("events").document(eventId)
+                            .collection("admins").document(collaboratorUid)
+                            .addSnapshotListener { admin, adminError ->
+                                if (joinedEntries.none {
+                                        (it.getString("eventId") ?: it.id) == eventId &&
+                                            it.getBoolean("isCollaborator") == true
+                                    }
+                                ) return@addSnapshotListener
+                                if (adminError != null) {
+                                    if (adminError.code ==
+                                        com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                    ) {
+                                        handleRemovedCollaborator(eventId)
+                                    }
+                                    return@addSnapshotListener
+                                }
+                                if (admin?.exists() == false && admin.metadata.isFromCache.not()) {
+                                    handleRemovedCollaborator(eventId)
+                                }
+                            }
+                    } else if (!isCollaborator) {
+                        collaboratorMembershipListeners.remove(eventId)?.remove()
+                    }
                 }
 
                 val visibleEntries = joinedEntries.filter { entry ->
@@ -100,13 +163,44 @@ class EventListViewModel : ViewModel() {
             }
     }
 
+    private fun handleRemovedAttendee(eventId: String) {
+        val entry = joinedEntries.firstOrNull { (it.getString("eventId") ?: it.id) == eventId } ?: return
+        if (entry.getBoolean("isCollaborator") == true) {
+            entry.reference.update("isAttendee", false)
+            _joined.value = _joined.value.filterNot { it.eventId == eventId }
+            SessionState.setJoined(_joined.value)
+        } else {
+            entry.reference.delete()
+            joinedEntries = joinedEntries.filterNot { (it.getString("eventId") ?: it.id) == eventId }
+            publishJoinedEntries(joinedEntries.filter {
+                (it.getString("eventId") ?: it.id) !in missingEventIds
+            })
+        }
+    }
+
+    private fun handleRemovedCollaborator(eventId: String) {
+        val entry = joinedEntries.firstOrNull {
+            (it.getString("eventId") ?: it.id) == eventId && it.getBoolean("isCollaborator") == true
+        } ?: return
+        collaboratorMembershipListeners.remove(eventId)?.remove()
+        if (entry.getBoolean("isAttendee") == true) {
+            entry.reference.update("isCollaborator", false)
+            _collaborated.value = _collaborated.value.filterNot { it.id == eventId }
+        } else {
+            entry.reference.delete()
+            joinedEntries = joinedEntries.filterNot { (it.getString("eventId") ?: it.id) == eventId }
+            publishJoinedEntries(joinedEntries.filter {
+                (it.getString("eventId") ?: it.id) !in missingEventIds
+            })
+        }
+        SessionState.reportManagedEventRemoved(eventId)
+    }
+
     private fun removeUnavailableJoinedEvent(eventId: String) {
         missingEventIds.add(eventId)
         joinedEntries.filter { (it.getString("eventId") ?: it.id) == eventId }
             .forEach { it.reference.delete() }
-        if (SessionState.managedEventId.value == eventId && _owned.value.none { it.id == eventId }) {
-            SessionState.manageEvent(null)
-        }
+        SessionState.reportManagedEventRemoved(eventId)
         val visibleEntries = joinedEntries.filter { entry ->
             (entry.getString("eventId") ?: entry.id) !in missingEventIds
         }
@@ -114,7 +208,7 @@ class EventListViewModel : ViewModel() {
     }
 
     private fun publishJoinedEntries(entries: List<com.google.firebase.firestore.DocumentSnapshot>) {
-        _collaborated.value = entries
+        val nextCollaborated = entries
             .filter { it.getBoolean("isCollaborator") == true }
             .map { d ->
                 EventInfo(
@@ -125,6 +219,10 @@ class EventListViewModel : ViewModel() {
                 )
             }
             .sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
+        val removedCollaboratorIds = _collaborated.value.mapTo(mutableSetOf()) { it.id } -
+            nextCollaborated.mapTo(mutableSetOf()) { it.id }
+        removedCollaboratorIds.forEach(SessionState::reportManagedEventRemoved)
+        _collaborated.value = nextCollaborated
         _joined.value = entries
             .filter { entry ->
                 entry.getBoolean("isAttendee") == true ||
@@ -225,6 +323,27 @@ class EventListViewModel : ViewModel() {
         if (SessionState.managedEventId.value == eventId) SessionState.manageEvent(null)
     }
 
+    fun leaveJoinedEvent(eventId: String, onResult: (String?) -> Unit) {
+        val uid = auth.currentUser?.uid ?: return onResult("Sign in to leave this event.")
+        val eventRef = db.collection("events").document(eventId)
+        val memberRef = eventRef.collection("members").document(uid)
+        val joinedRef = db.collection("users").document(uid).collection("joinedEvents").document(eventId)
+        joinedRef.get(Source.SERVER)
+            .addOnSuccessListener { entry ->
+                val batch = db.batch()
+                batch.delete(memberRef)
+                if (entry.getBoolean("isCollaborator") == true) {
+                    batch.update(joinedRef, "isAttendee", false)
+                } else {
+                    batch.delete(joinedRef)
+                }
+                batch.commit()
+                    .addOnSuccessListener { onResult(null) }
+                    .addOnFailureListener { onResult(it.localizedMessage ?: "Couldn't leave this event.") }
+            }
+            .addOnFailureListener { onResult(it.localizedMessage ?: "Couldn't check your event membership.") }
+    }
+
     fun leaveCollaboratedEvent(eventId: String, onResult: (String?) -> Unit) {
         val uid = auth.currentUser?.uid ?: return onResult("Sign in to leave this event.")
         val joinedRef = db.collection("users").document(uid).collection("joinedEvents").document(eventId)
@@ -249,6 +368,10 @@ class EventListViewModel : ViewModel() {
         listeners.clear()
         joinedEventListeners.values.forEach { it.remove() }
         joinedEventListeners.clear()
+        attendeeMembershipListeners.values.forEach { it.remove() }
+        attendeeMembershipListeners.clear()
+        collaboratorMembershipListeners.values.forEach { it.remove() }
+        collaboratorMembershipListeners.clear()
         missingEventIds.clear()
         joinedEntries = emptyList()
         _owned.value = emptyList()

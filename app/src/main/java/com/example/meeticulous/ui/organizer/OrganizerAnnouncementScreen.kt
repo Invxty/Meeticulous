@@ -79,7 +79,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -104,7 +103,7 @@ import com.example.meeticulous.ui.user.EditState
 import com.example.meeticulous.ui.user.JournalMessage
 import com.example.meeticulous.ui.user.ListKind
 import com.example.meeticulous.ui.user.NoticeBanner
-import com.example.meeticulous.ui.user.FilterStrip
+import com.example.meeticulous.ui.user.UserProgramFilterStrip
 import com.example.meeticulous.ui.user.LongSetSaver
 import com.example.meeticulous.ui.user.ProgramStatus
 import com.example.meeticulous.ui.user.StatusSetSaver
@@ -161,6 +160,7 @@ fun OrganizerAnnouncementsScreen(
     var eventFilter by rememberSaveable(stateSaver = AnnouncementStringSetSaver) { mutableStateOf(emptySet()) }
     var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
     var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var earliestFirst by rememberSaveable { mutableStateOf(true) }
 
     val activities by vm.activities.collectAsState()
@@ -202,7 +202,6 @@ fun OrganizerAnnouncementsScreen(
     val eventName = event?.name?.ifBlank { "Untitled event" }
     val timeFormat = remember { SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()) }
     val postedFormat = remember { SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.getDefault()) }
-    val chipDayFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val eventOptions = remember(owned) {
         owned.sortedBy { it.date?.toDate()?.time ?: Long.MAX_VALUE }
             .map { it.id to it.name.ifBlank { "Untitled event" } }
@@ -223,11 +222,16 @@ fun OrganizerAnnouncementsScreen(
             }
         }
     }
-    val visibleSent = remember(sent, eventFilter, dayFilter, statusFilter, eventStatuses, earliestFirst) {
+    val visibleSent = remember(sent, eventFilter, dayFilter, statusFilter, eventStatuses, earliestFirst, searchQuery, eventOptions) {
+        val query = searchQuery.trim()
         val filtered = sent.filter { item ->
             (eventFilter.isEmpty() || item.eventId in eventFilter) &&
                 (dayFilter.isEmpty() || item.announcement.timestamp?.toDate()?.time?.let(::dayStartOf) in dayFilter) &&
-                (statusFilter.isEmpty() || eventStatuses[item.eventId] in statusFilter)
+                (statusFilter.isEmpty() || eventStatuses[item.eventId] in statusFilter) &&
+                (query.isEmpty() ||
+                    item.announcement.title.contains(query, ignoreCase = true) ||
+                    item.announcement.message.contains(query, ignoreCase = true) ||
+                    eventOptions.firstOrNull { it.first == item.eventId }?.second?.contains(query, ignoreCase = true) == true)
         }
         val byTime = compareBy<SentAnnouncement> { it.announcement.timestamp?.toDate()?.time ?: Long.MAX_VALUE }
         if (earliestFirst) filtered.sortedWith(byTime) else filtered.sortedWith(byTime.reversed())
@@ -325,7 +329,8 @@ fun OrganizerAnnouncementsScreen(
                         onDays = { dayFilter = it },
                         statuses = statusFilter,
                         onStatuses = { statusFilter = it },
-                        dayFormat = chipDayFormat,
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
                         visibleCount = visibleSent.size,
                         earliestFirst = earliestFirst,
                         onSortChange = { earliestFirst = it }
@@ -649,23 +654,27 @@ private fun AnnouncementFilterBar(
     onDays: (Set<Long>) -> Unit,
     statuses: Set<ProgramStatus>,
     onStatuses: (Set<ProgramStatus>) -> Unit,
-    dayFormat: SimpleDateFormat,
+    query: String,
+    onQueryChange: (String) -> Unit,
     visibleCount: Int,
     earliestFirst: Boolean,
     onSortChange: (Boolean) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompactAnnouncementFilterStrip(
+        UserProgramFilterStrip(
             days = days,
             selectedDays = selectedDays,
             onDays = onDays,
             statuses = statuses,
             onStatuses = onStatuses,
-            selectedEvents = selectedEvents,
+            eventOptions = eventOptions,
+            shownEventIds = selectedEvents,
             onToggleEvent = onToggleEvent,
             onShowAllEvents = onAllEvents,
-            dayFormat = dayFormat,
-            eventOptions = eventOptions
+            query = query,
+            onQueryChange = onQueryChange,
+            filterPadding = PaddingValues(0.dp),
+            showSingleDayCalendar = true
         )
 
         Row(
@@ -690,51 +699,6 @@ private fun AnnouncementFilterBar(
                 AnnouncementSortSegment("Earliest", earliestFirst) { onSortChange(true) }
                 AnnouncementSortSegment("Latest", !earliestFirst) { onSortChange(false) }
             }
-        }
-    }
-}
-
-@Composable
-private fun CompactAnnouncementFilterStrip(
-    days: List<Long>,
-    selectedDays: Set<Long>,
-    onDays: (Set<Long>) -> Unit,
-    statuses: Set<ProgramStatus>,
-    onStatuses: (Set<ProgramStatus>) -> Unit,
-    selectedEvents: Set<String>,
-    onToggleEvent: (String) -> Unit,
-    onShowAllEvents: () -> Unit,
-    dayFormat: SimpleDateFormat,
-    eventOptions: List<Pair<String, String>>
-) {
-    val density = LocalDensity.current
-    val leftInset = with(density) { 30.dp.roundToPx() }
-    val rightInset = with(density) { 15.dp.roundToPx() }
-    val stripTopInset = with(density) { 12.dp.roundToPx() }
-
-    Layout(
-        content = {
-            FilterStrip(
-                days = days,
-                selectedDays = selectedDays,
-                onDays = onDays,
-                statuses = statuses,
-                onStatuses = onStatuses,
-                shownEventIds = selectedEvents,
-                onToggleEvent = onToggleEvent,
-                onShowAllEvents = onShowAllEvents,
-                dayFormat = dayFormat,
-                eventOptions = eventOptions
-            )
-        },
-        modifier = Modifier.fillMaxWidth()
-    ) { measurables, constraints ->
-        val expandedWidth = constraints.maxWidth + leftInset + rightInset
-        val strip = measurables.single().measure(Constraints.fixedWidth(expandedWidth))
-        val height = (strip.height - stripTopInset).coerceAtLeast(0)
-
-        layout(constraints.maxWidth, height) {
-            strip.placeRelative(x = -leftInset, y = -stripTopInset)
         }
     }
 }

@@ -41,6 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import com.example.meeticulous.ui.organizer.OrganizerAnnouncementsScreen
 import com.example.meeticulous.ui.organizer.OrganizerDashboardScreen
 import com.example.meeticulous.ui.organizer.OrganizerEventsScreen
@@ -64,9 +70,14 @@ import com.example.meeticulous.viewmodel.AlertsViewModel
 import com.example.meeticulous.viewmodel.AuthViewModel
 import com.example.meeticulous.viewmodel.EventListViewModel
 import com.example.meeticulous.viewmodel.SessionState
+import com.example.meeticulous.push.EventTopics
+import com.example.meeticulous.push.PushNavigation
+import com.example.meeticulous.push.ReminderScheduler
+import com.example.meeticulous.viewmodel.ReminderViewModel
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
+
 
 
 // Bottom tabs. Alerts and the event screens are NOT tabs: they open from the top bar buttons.
@@ -101,6 +112,23 @@ private fun titleFor(route: String?, organizer: Boolean) = when (route) {
 @Composable
 fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     val navController = rememberNavController()
+    val openAlerts by PushNavigation.openAlerts.collectAsState()
+    LaunchedEffect(openAlerts) {
+        if (openAlerts) {
+            navController.navigate(ALERTS) { launchSingleTop = true }
+            PushNavigation.consumed()
+        }
+    }
+    val openProgram by PushNavigation.openProgram.collectAsState()
+    LaunchedEffect(openProgram) {
+        if (openProgram) {
+            navController.navigate("Program") {
+                popUpTo("Home")
+                launchSingleTop = true
+            }
+            PushNavigation.programConsumed()
+        }
+    }
     val backStack by navController.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val context = LocalContext.current
@@ -132,6 +160,7 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
     val selectedEventIds by SessionState.selectedEventIds.collectAsState()
     val eventId = selectedEventIds.singleOrNull()
     val joinedLoaded by SessionState.joinedLoaded.collectAsState()
+    val removedActiveEventId by SessionState.removedActiveEventId.collectAsState()
     val noEvents = joinedLoaded && joined.isEmpty()
 
     fun goHome() {
@@ -148,6 +177,15 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
         guardedNavigation { navController.popBackStack() }
     }
     fun openEvents() = guardedNavigation { navController.navigate(EVENTS) { launchSingleTop = true } }
+
+    LaunchedEffect(removedActiveEventId, current, organizerSide) {
+        if (removedActiveEventId != null) {
+            if (current == "Program" || current == ALERTS || (organizerSide && current == ORGANIZER)) {
+                goHome()
+            }
+            SessionState.consumeRemovedActiveEvent()
+        }
+    }
 
     LaunchedEffect(current, eventsVm) {
         if (current == MANAGE) {
@@ -281,8 +319,16 @@ fun MeeticulousApp(eventsVm: EventListViewModel, onSignOut: () -> Unit) {
                     },
                     onShowAll = { SessionState.showAll(); goHome() },
                     onJoined = { SessionState.showAll(); goHome() },
-
-                    )
+                    onLeaveEvent = { id, onResult ->
+                        eventsVm.leaveJoinedEvent(id) { error ->
+                            if (error == null) {
+                                SessionState.showAll()
+                                goHome()
+                            }
+                            onResult(error)
+                        }
+                    }
+                )
             }
             composable(CREATE) {
                 CreateEventScreen(
@@ -515,6 +561,7 @@ private fun BarButton(icon: ImageVector, description: String, onClick: () -> Uni
 
 @Composable
 fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
+    val context = LocalContext.current
     val user by vm.user.collectAsState()
     val verified by vm.isEmailVerified.collectAsState()
     val current = user
@@ -525,7 +572,7 @@ fun MeeticulousRoot(vm: AuthViewModel = viewModel()) {
             SignInScreen(vm)
         }
         !verified -> VerifyEmailScreen(vm)
-        else -> SignedInFlow(uid = current.uid, onSignOut = { vm.signOut() })
+        else -> SignedInFlow(uid = current.uid, onSignOut = { EventTopics.clearAll(); ReminderScheduler.cancelAll(context); vm.signOut() })
     }
 }
 
@@ -537,24 +584,53 @@ private fun SignedInFlow(
     eventsVm: EventListViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val joined by SessionState.joined.collectAsState()
+    val reminderVm: ReminderViewModel = viewModel()
+    val joinedLoaded by SessionState.joinedLoaded.collectAsState()
     var profileHasUnsavedChanges by rememberSaveable { mutableStateOf(false) }
     var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
     var pendingProfileNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
     var discardProfileEdits by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     fun guardedNavigation(action: () -> Unit) {
         if (profileHasUnsavedChanges) {
             pendingProfileNavigation = action
             showUnsavedChangesDialog = true
         } else action()
     }
+    RequestNotificationPermission()
+
+    LaunchedEffect(joined) { joined.forEach { EventTopics.subscribe(it.eventId) } }
 
     DisposableEffect(uid) {
         eventsVm.start()
         onDispose { eventsVm.stop() }
     }
 
-    // Applies the Attendee/Organizer choice made on the sign-in screen.
+    DisposableEffect(uid) {
+        reminderVm.start()
+        onDispose { reminderVm.stop() }
+    }
+
+
+    LaunchedEffect(joined, joinedLoaded) {
+        if (joinedLoaded) reminderVm.setJoinedEvents(joined.map { it.eventId }.toSet())
+    }
+
     LaunchedEffect(uid) { SessionState.commitOrganizerMode(context) }
 
     MeeticulousApp(eventsVm = eventsVm, onSignOut = onSignOut)
+}
+
+@Composable
+private fun RequestNotificationPermission() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 }

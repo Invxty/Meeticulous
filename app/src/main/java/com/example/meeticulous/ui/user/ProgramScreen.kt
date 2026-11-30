@@ -24,12 +24,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,6 +42,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -484,6 +488,167 @@ private fun statusTone(status: ProgramStatus): JournalTone = when (status) {
     ProgramStatus.COMPLETED -> Blush
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UserProgramFilterStrip(
+    days: List<Long>,
+    selectedDays: Set<Long>,
+    onDays: (Set<Long>) -> Unit,
+    statuses: Set<ProgramStatus>,
+    onStatuses: (Set<ProgramStatus>) -> Unit,
+    joined: List<JoinedEvent> = emptyList(),
+    eventOptions: List<Pair<String, String>>? = null,
+    shownEventIds: Set<String>,
+    onToggleEvent: (String) -> Unit,
+    onShowAllEvents: () -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    filterPadding: PaddingValues = PaddingValues(start = 28.dp, end = 14.dp, top = 12.dp),
+    showActivityFilters: Boolean = true,
+    showSingleDayCalendar: Boolean = false
+) {
+    val options = eventOptions ?: joined.map { it.eventId to it.name }
+    val today = remember { dayStartOf(System.currentTimeMillis()) }
+    var showFilterSheet by remember { mutableStateOf(false) }
+    val hasActiveFilters = selectedDays.isNotEmpty() || statuses.isNotEmpty() || shownEventIds.isNotEmpty()
+    var eventsExpanded by remember { mutableStateOf(false) }
+    var statusExpanded by remember { mutableStateOf(false) }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(filterPadding)
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(CardFill)
+            .border(1.dp, Rose.deep.copy(alpha = 0.5f), CircleShape)
+            .padding(start = 14.dp, end = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, contentDescription = null, tint = InkSoft, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text("Search activities", style = MaterialTheme.typography.bodyMedium, color = InkSoft)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(Title),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Rose.deep)
+                .clickable(role = Role.Button) { showFilterSheet = true },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.Tune, contentDescription = "Open program filters", tint = Color.White, modifier = Modifier.size(21.dp))
+            if (hasActiveFilters) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(Plum.deep)
+                        .border(1.dp, CardFill, CircleShape)
+                )
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        ModalBottomSheet(onDismissRequest = { showFilterSheet = false }, containerColor = Cream) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 620.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Program filters", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Title)
+                    Text(
+                        "Clear all",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = InkSoft,
+                        modifier = Modifier.clickable {
+                            onDays(emptySet())
+                            onStatuses(emptySet())
+                            onShowAllEvents()
+                            onQueryChange("")
+                        }.padding(8.dp)
+                    )
+                }
+
+                if (options.isNotEmpty()) {
+                    FilterSectionBar(
+                        title = "Events",
+                        summary = if (shownEventIds.isEmpty()) "All events" else "${shownEventIds.size} selected",
+                        expanded = eventsExpanded,
+                        tone = Rose,
+                        onClick = { eventsExpanded = !eventsExpanded }
+                    )
+                    if (eventsExpanded) {
+                        FilterDropdownOptions(Rose) {
+                            CheckRow("All events", shownEventIds.isEmpty(), Rose, onToggle = onShowAllEvents)
+                            options.forEach { (id, name) ->
+                                CheckRow(name.ifBlank { "Event" }, id in shownEventIds, Rose) { onToggleEvent(id) }
+                            }
+                        }
+                    }
+                }
+
+                if (showActivityFilters) {
+                    FilterSectionBar(
+                        title = "Status",
+                        summary = if (statuses.isEmpty()) "All statuses" else "${statuses.size} selected",
+                        expanded = statusExpanded,
+                        tone = Mauve,
+                        onClick = { statusExpanded = !statusExpanded }
+                    )
+                    if (statusExpanded) {
+                        FilterDropdownOptions(Mauve) {
+                            ProgramStatus.entries.forEach { status ->
+                                CheckRow(status.label, status in statuses, statusTone(status)) {
+                                    onStatuses(statuses.toggle(status))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showActivityFilters && (days.size > 1 || (showSingleDayCalendar && days.isNotEmpty()))) {
+                    Text("Dates", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Title)
+                    CalendarPicker(days, selectedDays, today) { onDays(selectedDays.toggle(it)) }
+                    Text(
+                        "Clear dates",
+                        Modifier.clickable { onDays(emptySet()) }.padding(start = 20.dp, top = 2.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = InkSoft
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Rose.deep, contentColor = Color.White)
+                ) { Text("Done", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
 @Composable
 fun FilterStrip(
     days: List<Long>,
@@ -492,18 +657,17 @@ fun FilterStrip(
     statuses: Set<ProgramStatus>,
     onStatuses: (Set<ProgramStatus>) -> Unit,
     joined: List<JoinedEvent> = emptyList(),
-    shownEventIds: Set<String>, // empty = all events (same SessionState as the dashboard)
+    shownEventIds: Set<String>,
     onToggleEvent: (String) -> Unit,
     onShowAllEvents: () -> Unit,
     dayFormat: SimpleDateFormat,
-    eventOptions: List<Pair<String, String>>? = null, // (eventId, name); used instead of [joined] when given
-    showActivityFilters: Boolean = true // false = only the Events bar (nothing to filter by date/status)
+    eventOptions: List<Pair<String, String>>? = null,
+    showActivityFilters: Boolean = true
 ) {
     val options = eventOptions ?: joined.map { it.eventId to it.name }
     val today = remember { dayStartOf(System.currentTimeMillis()) }
 
     Column(Modifier.fillMaxWidth().padding(start = 28.dp, end = 14.dp, top = 12.dp)) {
-        // Events: full-width bar, journal styled (vanilla when idle, blush with a Rosewood edge when filtering)
         if (options.isNotEmpty()) {
             val names = options.filter { it.first in shownEventIds }.map { it.second.ifBlank { "Event" } }
             FilterDropdown(
@@ -519,42 +683,38 @@ fun FilterStrip(
                         CheckRow(name.ifBlank { "Event" }, id in shownEventIds, Rose) { onToggleEvent(id) }
                     }
                 }
-                DropdownFooter(Rose, canClear = shownEventIds.isNotEmpty(), onClear = onShowAllEvents, onDone = close)
+                DropdownFooter(Rose, shownEventIds.isNotEmpty(), onShowAllEvents, close)
             }
             if (showActivityFilters) Spacer(Modifier.height(8.dp))
         }
 
-        if (showActivityFilters) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Dates (calendar)
-            if (days.size > 1) {
+        if (showActivityFilters) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (days.size > 1) {
+                    FilterDropdown(
+                        title = filterTitle("Dates", selectedDays.sorted().map { dayFormat.format(Date(it)) }),
+                        active = selectedDays.isNotEmpty(),
+                        tone = Plum,
+                        modifier = Modifier.weight(1f),
+                        popupWidth = 280.dp
+                    ) { close ->
+                        CalendarPicker(days, selectedDays, today) { onDays(selectedDays.toggle(it)) }
+                        DropdownFooter(Plum, selectedDays.isNotEmpty(), { onDays(emptySet()) }, close)
+                    }
+                }
                 FilterDropdown(
-                    title = filterTitle("Dates", selectedDays.sorted().map { dayFormat.format(Date(it)) }),
-                    active = selectedDays.isNotEmpty(),
-                    tone = Plum,
-                    modifier = Modifier.weight(1f),
-                    popupWidth = 280.dp
+                    title = filterTitle("Status", statuses.sortedBy { it.ordinal }.map { it.label }),
+                    active = statuses.isNotEmpty(),
+                    tone = Mauve,
+                    modifier = Modifier.weight(1f)
                 ) { close ->
-                    CalendarPicker(
-                        days = days,
-                        selected = selectedDays,
-                        today = today,
-                        onToggle = { onDays(selectedDays.toggle(it)) }
-                    )
-                    DropdownFooter(Plum, canClear = selectedDays.isNotEmpty(), onClear = { onDays(emptySet()) }, onDone = close)
+                    ProgramStatus.entries.forEach { status ->
+                        CheckRow(status.label, status in statuses, statusTone(status)) {
+                            onStatuses(statuses.toggle(status))
+                        }
+                    }
+                    DropdownFooter(Mauve, statuses.isNotEmpty(), { onStatuses(emptySet()) }, close)
                 }
-            }
-
-            // Status
-            FilterDropdown(
-                title = filterTitle("Status", statuses.sortedBy { it.ordinal }.map { it.label }),
-                active = statuses.isNotEmpty(),
-                tone = Mauve,
-                modifier = Modifier.weight(1f)
-            ) { close ->
-                ProgramStatus.entries.forEach { st ->
-                    CheckRow(st.label, st in statuses, statusTone(st)) { onStatuses(statuses.toggle(st)) }
-                }
-                DropdownFooter(Mauve, canClear = statuses.isNotEmpty(), onClear = { onStatuses(emptySet()) }, onDone = close)
             }
         }
     }
@@ -647,6 +807,63 @@ private fun FilterDropdown(
             }
         }
     }
+}
+
+@Composable
+private fun FilterSectionBar(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    tone: JournalTone,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(
+        topStart = 12.dp,
+        topEnd = 12.dp,
+        bottomStart = if (expanded) 0.dp else 12.dp,
+        bottomEnd = if (expanded) 0.dp else 12.dp
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(top = 5.dp, bottom = if (expanded) 0.dp else 5.dp)
+            .height(48.dp)
+            .clip(shape)
+            .background(CardFill)
+            .border(1.dp, tone.deep.copy(alpha = 0.55f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.weight(1f))
+        Text(summary, style = MaterialTheme.typography.labelMedium, color = InkSoft)
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+            tint = tone.deep,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun FilterDropdownOptions(
+    tone: JournalTone,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .clip(shape)
+            .background(CardFill)
+            .border(1.dp, tone.deep.copy(alpha = 0.55f), shape),
+        content = content
+    )
 }
 
 @Composable
@@ -1285,11 +1502,11 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Full Program, 1 = My Program
     var dayFilter by rememberSaveable(stateSaver = LongSetSaver) { mutableStateOf(emptySet()) }
     var statusFilter by rememberSaveable(stateSaver = StatusSetSaver) { mutableStateOf(emptySet()) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRemoveId by rememberSaveable { mutableStateOf<String?>(null) } // awaiting confirmation
 
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    val chipDayFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
     val sheetDayFormat = remember { SimpleDateFormat("EEEE, MMM d", Locale.getDefault()) }
 
     // ── Derived ──────────────────────────────────────────────────────────
@@ -1304,11 +1521,13 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
     LaunchedEffect(days) { if (dayFilter.any { it !in days }) dayFilter = dayFilter.filter { it in days }.toSet() }
 
     val source = if (tab == 0) activities else selected
-    val visible = remember(source, dayFilter, statusFilter, shownEventIds, eventOf, now) {
+    val visible = remember(source, dayFilter, statusFilter, shownEventIds, eventOf, now, searchQuery) {
+        val query = searchQuery.trim()
         source.filter { a ->
             (dayFilter.isEmpty() || (a.startMillis?.let(::dayStartOf) ?: NO_DATE) in dayFilter) &&
                     (statusFilter.isEmpty() || a.statusAt(now) in statusFilter) &&
-                    (shownEventIds.isEmpty() || eventOf[a.id] in shownEventIds)
+                    (shownEventIds.isEmpty() || eventOf[a.id] in shownEventIds) &&
+                    (query.isEmpty() || listOfNotNull(a.title, a.description, a.venue, a.speaker).any { it.contains(query, ignoreCase = true) })
         }
     }
     val groups = remember(visible) { buildDayGroups(visible) }
@@ -1383,7 +1602,7 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                 val showActivityFilters = source.isNotEmpty() || isLoading
                 val showFilters = showActivityFilters || joined.isNotEmpty() || shownEventIds.isNotEmpty()
                 if (showFilters) {
-                    FilterStrip(
+                    UserProgramFilterStrip(
                         days = days,
                         selectedDays = dayFilter,
                         onDays = { dayFilter = it },
@@ -1393,7 +1612,8 @@ fun ProgramScreen(vm: ProgramViewModel = viewModel()) {
                         shownEventIds = shownEventIds,
                         onToggleEvent = { SessionState.toggleEvent(it) },
                         onShowAllEvents = { SessionState.showAll() },
-                        dayFormat = chipDayFormat,
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
                         showActivityFilters = showActivityFilters
                     )
                 }
