@@ -10,7 +10,6 @@
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-B46A72?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-7d8c5c?style=for-the-badge&logo=jetpackcompose&logoColor=white)
-![Material 3](https://img.shields.io/badge/Material_3-2D3A47?style=for-the-badge&logo=materialdesign&logoColor=white)
 ![Firebase Auth](https://img.shields.io/badge/Firebase_Auth-B46A72?style=for-the-badge&logo=firebase&logoColor=white)
 ![Firestore](https://img.shields.io/badge/Cloud_Firestore-7d8c5c?style=for-the-badge&logo=firebase&logoColor=white)
 ![FCM](https://img.shields.io/badge/Push-Cloud_Messaging-2D3A47?style=for-the-badge&logo=firebase&logoColor=white)
@@ -19,7 +18,6 @@
 ![Architecture](https://img.shields.io/badge/Architecture-MVVM-6f8299?style=flat-square)
 ![Gradle](https://img.shields.io/badge/Gradle-6f8299?style=flat-square&logo=gradle&logoColor=white)
 ![Android Studio](https://img.shields.io/badge/Android_Studio-6f8299?style=flat-square&logo=androidstudio&logoColor=white)
-![QR](https://img.shields.io/badge/QR-ZXing-6f8299?style=flat-square)
 ![Roles](https://img.shields.io/badge/Roles-Attendee_%26_Organizer-F7C8D3?style=flat-square&labelColor=B46A72)
 
 <br>
