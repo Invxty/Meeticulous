@@ -427,7 +427,6 @@ Meeticulous already delivers push notifications. To make it even better for real
 
 | | Idea | What it would add |
 |:---:|---|---|
-| ⏰ | **Session Reminders** | Notify attendees shortly before the sessions in their *My Program*, building on the existing push notifications. |
 | ✅ | **QR Check-In** | Let organizers scan attendee QR codes at the door for faster registration and attendance tracking. |
 | 📊 | **Event Analytics** | Show organizers attendee counts, most-selected sessions, and announcement reach. |
 | 🍏 | **iOS Version** | Bring Meeticulous to iPhone users. |
